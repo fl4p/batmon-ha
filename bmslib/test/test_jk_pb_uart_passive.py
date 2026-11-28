@@ -96,7 +96,7 @@ def test_never_writes_and_needs_no_device_info(serial_stub):
         return bms, di
 
     bms, di = asyncio.run(run())
-    assert di.mnf == 'JK' and di.name == 'JK_1'
+    assert di.mnf == 'JK' and di.name is None  # the device is then named by its alias alone (mqtt_util.hass_device_json)
     assert bms._has_float_charger is False
     assert bms.client.written == []
 
