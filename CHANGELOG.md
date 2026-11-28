@@ -1,5 +1,7 @@
 ## [unreleased]
 
+* New wired type `jk_pb_uart_passive` for JK-PB parallel groups: reads the master (address 0) and every slave by listening to the master's polling on RS485-1, without sending anything (#439, #440).
+
 ## [2.36]
 
 * Fix: JK: when status frames arrived while the re-sent status query was still being written (a slow ESPHome proxy), the sample failed with `KeyError: 'future 2 not found'` (#391).
