@@ -67,6 +67,33 @@ def test_no_rearm_when_disconnected():
     assert client.queries_96 == 0
 
 
+class _BurstJK(_QuietJK):
+    """The stream resumes while the 0x96 write is still in flight (a proxy write took
+    ~3 s in #391): two 0x02 frames land before _q reaches wait_for."""
+
+    async def write_gatt_char(self, char_specifier, data, response=False):
+        await super().write_gatt_char(char_specifier, data, response)
+        if bytes(data).startswith(b'\xaaU\x90\xeb\x96'):
+            self._callbacks[JKBt.CHAR_UUID](self, bytes(self.MSGS[1]))
+            await asyncio.sleep(0)
+
+
+def test_rearm_survives_frames_arriving_during_the_write():
+    # the second frame used to delete the resolved future: KeyError 'future 2 not found'
+    bms = JKBt("00:11:22:33:44:55", name="jk")
+    bms.TIMEOUT = 0.3
+    bms.REARM_TIMEOUT = 0.3
+    client = _BurstJK(rearm=True)
+    bms.client = client
+    bms.char_handle_write = JKBt.CHAR_UUID
+    bms.is_new_11fw_32s = True
+    bms._has_float_charger = False
+    asyncio.run(client.start_notify(JKBt.CHAR_UUID, bms._notification_handler))
+    sample = asyncio.run(bms.fetch())
+    assert client.queries_96 == 1
+    assert sample.voltage > 0
+
+
 def test_rearm_wait_is_short():
     # a long re-send wait would stall serial sampling of the other BMSs past expire_after
     import time

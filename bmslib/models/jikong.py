@@ -292,7 +292,10 @@ class JKBt(BtBms):
                     self._jk04_hint_logged = True
                 return
         self._resp_table[resp_type] = buf, time.time()
-        self._fetch_futures.set_result(resp_type, buf[:])
+        if self._fetch_futures.is_waiting(resp_type):
+            # a second streamed frame before the waiter runs (a slow proxy write, #391)
+            # must not make set_result delete the resolved future
+            self._fetch_futures.set_result(resp_type, buf[:])
         callbacks = self._callbacks.get(resp_type, None)
         if callbacks:
             for cb in callbacks:
