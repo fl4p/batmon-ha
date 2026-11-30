@@ -1,5 +1,7 @@
 ## [unreleased]
 
+## [2.36]
+
 * Fix: JK: when status frames arrived while the re-sent status query was still being written (a slow ESPHome proxy), the sample failed with `KeyError: 'future 2 not found'` (#391).
 * Fix: Daly RS485 with several units on one bus: switch and SoC writes did not wait for the bus and could collide with another unit's request; a switch write before the first status read failed with `KeyError` (#398).
 * Daly RS485: a timeout after the board has answered no longer points at baud rate and board number, and a board answering other boards' requests is logged (#398).
