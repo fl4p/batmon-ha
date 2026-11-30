@@ -117,7 +117,7 @@ def test_timeout_context_survives_a_good_frame(uart_bms):
     bms = uart_bms()
     bms._wrap_notify(None, fx.STATUS_CHARGING["frame"])
     ctx = bms._q_timeout_context()
-    assert '1 valid frames' in ctx
+    assert 'answered 1 frames' in ctx and 'link works' in ctx
 
 
 def test_timeout_context_reports_a_dead_reader_thread_first(uart_bms):

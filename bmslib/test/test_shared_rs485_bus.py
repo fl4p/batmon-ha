@@ -426,3 +426,107 @@ def test_settle_gap_is_kept_between_different_bms(monkeypatch):
     assert gap >= a.REQUEST_SETTLE * 0.9, (
         'second BMS transmitted %.1f ms after the previous exchange ended, '
         'expected at least the %.0f ms settle' % (gap * 1e3, a.REQUEST_SETTLE * 1e3))
+
+
+# === frames outside our own exchange (#398) =================================
+
+def _answering(bms, replies):
+    """Make the transport answer each request with replies[cmd] on the next
+    loop iteration, as a BMS on the wire would."""
+    t = _FakeTransport.instances[0]
+    orig = t.write
+
+    def write(data):
+        orig(data)
+        frame = replies.get(data[2])
+        if frame is not None:
+            asyncio.get_running_loop().call_soon(_deliver, bms, frame)
+
+    t.write = write
+    return t
+
+
+def test_reply_to_our_own_request_is_not_unrequested(caplog):
+    a, _b = _connect_both()
+    _answering(a, {0x90: _reply(1, 0x90)})
+    with caplog.at_level('WARNING'):
+        asyncio.run(a._q(0x90))
+    assert a._uart_stats.get('mine') == 1
+    assert not a._uart_stats.get('unrequested')
+    assert 'no request of ours' not in caplog.text
+
+
+def test_frame_from_our_board_outside_our_exchange_is_counted_and_warned_once(caplog):
+    """A unit that ignores the board byte answers its neighbours' requests too.
+    Its frames then turn up while it has nothing outstanding."""
+    a, _b = _connect_both()
+    with caplog.at_level('WARNING'):
+        _deliver(a, _reply(1, 0x90))
+        _deliver(a, _reply(1, 0x90))
+    assert a._uart_stats.get('unrequested') == 2
+    assert caplog.text.count('no request of ours') == 1
+    assert 'unrequested' not in (_b._uart_stats or {})
+
+
+def test_timeout_after_replies_does_not_blame_the_link():
+    """#398: 902 valid frames had arrived and the message still said "check baud
+    rate and board number"."""
+    a, _b = _connect_both()
+    _deliver(a, _reply(1, 0x95) + _reply(2, 0x95))
+    ctx = a._q_timeout_context()
+    assert 'link works' in ctx and 'baud' not in ctx
+    assert 'answered 1 frames' in ctx and '1 frames from other boards' in ctx
+
+
+def test_timeout_with_only_other_boards_still_points_at_board_number():
+    a, _b = _connect_both()
+    _deliver(a, _reply(2, 0x95))
+    assert 'board number' in a._q_timeout_context()
+
+
+def test_switch_write_holds_the_bus_until_its_echo(monkeypatch):
+    """set_switch bypassed _q and so the bus lock: the write and its echo could
+    land in the middle of another unit's exchange."""
+    a, b = _connect_both()
+    monkeypatch.setattr(a, 'REQUEST_SETTLE', 0)
+    status = _reply(1, 0x93, bytes([0, 1, 1, 0, 0, 0, 0, 0]))
+    echo = _reply(1, 0xD9, bytes([1] + [0] * 7))
+    _answering(a, {0x93: status, 0xD9: echo})
+
+    async def scenario():
+        order = []
+
+        async def other():
+            async with b.client.bus_lock():
+                # frames of A's exchange seen by the time B gets the bus
+                order.append(a._uart_stats.get('mine', 0))
+
+        sw = asyncio.create_task(a.set_switch('discharge', True))
+        await asyncio.sleep(0)       # a takes the bus first
+        ob = asyncio.create_task(other())
+        await asyncio.gather(sw, ob)
+        return order
+
+    order = asyncio.run(asyncio.wait_for(scenario(), 5))
+    assert order == [2], 'B took the bus before the status reply and the echo were in'
+    assert not a._uart_stats.get('unrequested'), 'the echo was counted as unrequested'
+    assert a._uart_stats.get('mine') == 2
+
+
+def test_trailing_frames_of_a_multi_frame_reply_are_not_unrequested(caplog):
+    """A unit may send more 0x95 frames than the cell count asks for; they arrive
+    after our exchange ended and must not read as 'ignores the board number'."""
+    a, _b = _connect_both()
+    with caplog.at_level('WARNING'):
+        _deliver(a, _reply(1, 0x95) + _reply(1, 0x96))
+    assert not a._uart_stats.get('unrequested')
+    assert 'no request of ours' not in caplog.text
+
+
+def test_a_long_silent_board_is_not_reported_as_a_working_link(monkeypatch):
+    """One good frame must not vouch for the link forever."""
+    a, _b = _connect_both()
+    _deliver(a, _reply(1, 0x95))
+    a._uart_stats['mine_t'] -= du.DalyUart.LINK_ALIVE_S + 1
+    ctx = a._q_timeout_context()
+    assert 'link works' not in ctx and 'board number' in ctx

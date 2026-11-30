@@ -35,6 +35,8 @@ References cross-checked against:
 - Daly UART v1.2 PDF (forums.ni.com mirror)
 """
 import asyncio
+import contextlib
+import time
 from typing import Optional
 
 from bmslib.models.daly import (DalyBt, daly_board_addr_byte, daly_command_message,
@@ -156,6 +158,12 @@ class DalyUart(DalyBt):
         # mis-framed one are distinguishable from the add-on log alone.
         self._uart_stats: dict = {}
         self._board_mismatch_warned = False
+        # True while one of OUR requests is on the bus. A frame from our board
+        # outside that window answered someone else's request (a unit that
+        # ignores the board byte) or arrived after our timeout (#398).
+        self._awaiting = False
+        self._bus_holder = None
+        self._unrequested_warned = False
         if self.board != 1:
             self.logger.info('%s addressing Daly board %d (wire byte 0x%02x)',
                              self.name, self.board, daly_board_addr_byte(self.board))
@@ -169,15 +177,35 @@ class DalyUart(DalyBt):
         if self.REQUEST_SETTLE:
             await asyncio.sleep(self.REQUEST_SETTLE)
 
-    async def _q(self, command: int, num_responses: int = 1):
-        # RS485 is half duplex and the bus may carry several BMS. Hold it for the
-        # whole request/response exchange, or with concurrent_sampling two units
-        # transmit at once and both replies are lost.
+    @contextlib.asynccontextmanager
+    async def _on_bus(self):
+        """Hold the bus for one exchange and mark our requests outstanding.
+
+        RS485 is half duplex and the bus may carry several BMS, so the whole
+        request/response exchange has to hold it, or with concurrent_sampling two
+        units transmit at once and both replies are lost. Reentrant per task:
+        set_switch() holds the bus and calls _q() for the status read inside."""
         lock = getattr(self.client, 'bus_lock', None)
-        if lock is None:
-            await self._settle()
-            return await super()._q(command, num_responses)
+        me = asyncio.current_task()
+        if lock is None or self._bus_holder is me:
+            prev = self._awaiting
+            self._awaiting = True
+            try:
+                yield
+            finally:
+                self._awaiting = prev
+            return
         async with lock():
+            self._bus_holder = me
+            self._awaiting = True
+            try:
+                yield
+            finally:
+                self._awaiting = False
+                self._bus_holder = None
+
+    async def _q(self, command: int, num_responses: int = 1):
+        async with self._on_bus():
             # The settle has to happen INSIDE the critical section. Sleeping
             # before taking the lock lets a queued BMS burn its gap while another
             # unit is still mid-exchange, so it transmits the instant the lock
@@ -187,6 +215,35 @@ class DalyUart(DalyBt):
             # it most (#398).
             await self._settle()
             return await super()._q(command, num_responses)
+
+    # A MOSFET write is echoed. Wait for the echo while still holding the bus, so
+    # the next unit does not transmit over it.
+    SWITCH_ECHO_TIMEOUT = 1.0
+    # A board that answered within this window counts as reachable in the
+    # timeout message; older than that, the link may have died since.
+    LINK_ALIVE_S = 60
+
+    async def set_switch(self, switch: str, state: bool):
+        # DalyBt.set_switch with the bus held across status read, write and echo,
+        # and the settle gap before the write (it follows the status reply directly).
+        cmd = dict(discharge=0xD9, charge=0xDA)[switch]
+        async with self._on_bus():
+            msg = self._build_request(cmd, extra="01" if state else "00")
+            self.logger.info('write %s', msg)
+            self._fetch_status.invalidate(self)
+            await self._fetch_status()
+            with await self._fetch_futures.acquire_timeout(cmd, timeout=self.TIMEOUT / 2):
+                await self._settle()
+                await self.client.write_gatt_char(self.UUID_TX, msg)
+                try:
+                    await self._fetch_futures.wait_for(cmd, self.SWITCH_ECHO_TIMEOUT)
+                except (TimeoutError, asyncio.TimeoutError):
+                    self.logger.info('%s no echo to the %s switch write', self.name, switch)
+
+    async def set_soc(self, soc: float):
+        async with self._on_bus():
+            await self._settle()
+            return await super().set_soc(soc)
 
     def _q_timeout_context(self) -> str:
         # A dead reader thread has to be reported FIRST. Its death freezes
@@ -207,6 +264,16 @@ class DalyUart(DalyBt):
         port_rx = getattr(self.client, 'rx_bytes', None)
         rx = decoded if port_rx is None else max(port_rx, decoded)
 
+        mine = s.get('mine', 0)
+        age = time.monotonic() - s['mine_t'] if mine else None
+        if mine and age < self.LINK_ALIVE_S:
+            # This board answered recently, so baud rate, wiring and board number
+            # are fine; pointing the user at them would be wrong.
+            return ('board=%d answered %d frames since connect, the last %.0f s ago (%d frames '
+                    'from other boards, %d bad checksum, %d of its frames arrived with no '
+                    'request outstanding) — the link works, this reply did not arrive'
+                    % (self.board, mine, age, s.get('other_board', 0), s.get('bad_crc', 0),
+                       s.get('unrequested', 0)))
         if not rx:
             return ('board=%d, 0 bytes received on %s since connect — nothing reached us, '
                     'so this is wiring / adapter / port, not framing. Run '
@@ -241,6 +308,12 @@ class DalyUart(DalyBt):
             frame = frames[i:i + RESP_LEN]
             replier = frame[1]
             if replier == self.board:
+                self._uart_stats['mine'] = self._uart_stats.get('mine', 0) + 1
+                self._uart_stats['mine_t'] = time.monotonic()
+                # 0x95/0x96 replies are multi-frame and a unit may send more frames
+                # than we wait for; those trail our exchange and prove nothing.
+                if not self._awaiting and frame[2] not in (0x95, 0x96):
+                    self._note_unrequested()
                 mine.extend(frame)
                 continue
             if shared:
@@ -256,6 +329,17 @@ class DalyUart(DalyBt):
 
         if mine:
             self._notification_callback(sender, bytes(mine))
+
+    def _note_unrequested(self):
+        self._uart_stats['unrequested'] = self._uart_stats.get('unrequested', 0) + 1
+        if self._unrequested_warned:
+            return
+        self._unrequested_warned = True
+        self.logger.warning(
+            '%s: board %d sent a frame while no request of ours was outstanding. Either '
+            'it answers requests addressed to other boards (some Daly models ignore the '
+            'board number) or its reply came after the %d s timeout',
+            self.name, self.board, self.TIMEOUT)
 
     async def connect(self, timeout=10, **kwargs):
         # Open the serial wrapper (BtBms.__init__ already created the

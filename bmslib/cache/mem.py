@@ -10,14 +10,14 @@ def mem_cache_deco(ttl):
     """
     Cache an async function's result for `ttl` seconds, keyed by its (hashable) positional args, so a method is
     cached per instance. Exceptions and None results are not cached. `fn.invalidate(*args)` drops an entry
-    (KeyError if it was never stored).
+    (no-op if there is none, e.g. a Daly switch write before the first status read succeeded).
     """
 
     def decorate(target):
         cache = {}  # args -> (value, expiry)
 
         def invalidate(*args):
-            del cache[args]
+            cache.pop(args, None)
 
         @wraps(target)
         async def wrapper(*args):
