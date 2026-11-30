@@ -78,8 +78,10 @@ class JkPbUartPassive(JkPbUart):
             raise
 
     async def fetch_device_info(self) -> DeviceInfo:
+        # No name: the HA device name is "<name> (<alias>)" and the alias is all there is to call it, so
+        # without one the device is just called by its alias instead of "JK_0 (JK_0)".
         return DeviceInfo(mnf="JK", model="JK-PB (RS485, listen-only)", hw_version=None, sw_version=None,
-                          name=self.name)
+                          name=None)
 
     async def fetch(self, wait=True) -> BmsSample:
         if wait:
