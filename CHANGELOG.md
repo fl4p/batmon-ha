@@ -1,5 +1,7 @@
 ## [unreleased]
 
+## [2.37]
+
 * Fix: Daly RS485: a unit that drops a request is asked again once, and a missing reply holds the bus 2 s instead of 12 s, which stalled every other unit on the bus (#398).
 * New wired type `jk_pb_uart_passive` for JK-PB parallel groups: reads the master (address 0) and every slave by listening to the master's polling on RS485-1, without sending anything (#439, #440).
 
