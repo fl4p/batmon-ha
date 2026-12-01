@@ -530,3 +530,73 @@ def test_a_long_silent_board_is_not_reported_as_a_working_link(monkeypatch):
     a._uart_stats['mine_t'] -= du.DalyUart.LINK_ALIVE_S + 1
     ctx = a._q_timeout_context()
     assert 'link works' not in ctx and 'board number' in ctx
+
+
+# === lost first request (#398) ==============================================
+
+def _answer_from_write(bms, n, frame):
+    """Answer only the n-th write (1-based) and later ones."""
+    t = _FakeTransport.instances[0]
+    orig = t.write
+    count = [0]
+
+    def write(data):
+        orig(data)
+        count[0] += 1
+        if count[0] >= n:
+            asyncio.get_running_loop().call_soon(_deliver, bms, frame)
+
+    t.write = write
+    return t, count
+
+
+def test_a_lost_request_is_resent_while_holding_the_bus(monkeypatch):
+    """A K-series unit on a shared bus dropped the first request of most polls
+    and answered the next one. One resend recovers it, inside the same bus hold."""
+    a, b = _connect_both()
+    monkeypatch.setattr(du.DalyUart, 'TIMEOUT', 0.2)
+    monkeypatch.setattr(a, 'REQUEST_SETTLE', 0)
+    t, count = _answer_from_write(a, 2, _reply(1, 0x90, bytes([7] * 8)))
+
+    async def scenario():
+        order = []
+
+        async def other():
+            async with b.client.bus_lock():
+                order.append(count[0])
+
+        q = asyncio.create_task(a._q(0x90))
+        await asyncio.sleep(0)
+        ob = asyncio.create_task(other())
+        got = await q
+        await ob
+        return got, order
+
+    got, order = asyncio.run(asyncio.wait_for(scenario(), 5))
+    assert got == bytes([7] * 8)
+    assert count[0] == 2, 'expected exactly one resend'
+    assert order == [2], 'B got the bus between the request and its resend'
+    assert a._uart_stats.get('resent') == 1
+
+
+def test_resend_gives_up_after_one_try(monkeypatch):
+    a, _b = _connect_both()
+    monkeypatch.setattr(du.DalyUart, 'TIMEOUT', 0.1)
+    monkeypatch.setattr(a, 'REQUEST_SETTLE', 0)
+    t, count = _answer_from_write(a, 99, _reply(1, 0x90))
+    with pytest.raises(TimeoutError) as e:
+        asyncio.run(asyncio.wait_for(a._q(0x90), 5))
+    assert count[0] == 2
+    assert 'cmd=0x90' in str(e.value)
+
+
+def test_multi_frame_reply_after_a_resend_is_complete(monkeypatch):
+    """The resend must start the 0x95 frame collection afresh."""
+    a, _b = _connect_both()
+    monkeypatch.setattr(du.DalyUart, 'TIMEOUT', 0.2)
+    monkeypatch.setattr(a, 'REQUEST_SETTLE', 0)
+    frames = b''.join(_reply(1, 0x95, bytes([i, 0x0c, 0xfa, 0x0c, 0xfa, 0x0c, 0xfa, 0xaa]))
+                      for i in (1, 2))
+    _answer_from_write(a, 2, frames)
+    got = asyncio.run(asyncio.wait_for(a._q(0x95, num_responses=2), 5))
+    assert [f[0] for f in got] == [1, 2]

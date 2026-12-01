@@ -146,6 +146,13 @@ class DalyUart(DalyBt):
     # owns the port, so flushing from the event loop would race with it, and
     # feed_buffer() already resyncs on the 0xA5 header.
     REQUEST_SETTLE = 0.02
+    # A wired Daly answers within ~100 ms (a 16-frame 0x95 reply takes ~250 ms at
+    # 9600 baud). DalyBt's 12 s is sized for BLE; on a shared bus a lost reply
+    # held every other unit off the bus that long (#398).
+    TIMEOUT = 2
+    # Resends after a timeout. A K-series unit on a shared bus (#398) dropped the
+    # first request of most polls and answered the ones after it.
+    RESENDS = 1
 
     def __init__(self, address, **kwargs):
         # `type: daly_uart:<n>` -> RS485 board number (1-based, factory default 1)
@@ -213,8 +220,16 @@ class DalyUart(DalyBt):
             # what the settle exists to prevent. Invisible with one BMS; it only
             # bites with several units on one bus, which is the case that needs
             # it most (#398).
-            await self._settle()
-            return await super()._q(command, num_responses)
+            for attempt in range(self.RESENDS + 1):
+                await self._settle()
+                try:
+                    return await super()._q(command, num_responses)
+                except (TimeoutError, asyncio.TimeoutError):
+                    if attempt == self.RESENDS:
+                        raise
+                    self._uart_stats['resent'] = self._uart_stats.get('resent', 0) + 1
+                    self.logger.debug('%s no reply to 0x%02x within %s s, resending',
+                                      self.name, command, self.TIMEOUT)
 
     # A MOSFET write is echoed. Wait for the echo while still holding the bus, so
     # the next unit does not transmit over it.
@@ -271,9 +286,10 @@ class DalyUart(DalyBt):
             # are fine; pointing the user at them would be wrong.
             return ('board=%d answered %d frames since connect, the last %.0f s ago (%d frames '
                     'from other boards, %d bad checksum, %d of its frames arrived with no '
-                    'request outstanding) — the link works, this reply did not arrive'
-                    % (self.board, mine, age, s.get('other_board', 0), s.get('bad_crc', 0),
-                       s.get('unrequested', 0)))
+                    'request outstanding, %d requests resent) — the link works, this reply '
+                    'did not arrive' % (self.board, mine, age, s.get('other_board', 0),
+                                        s.get('bad_crc', 0), s.get('unrequested', 0),
+                                        s.get('resent', 0)))
         if not rx:
             return ('board=%d, 0 bytes received on %s since connect — nothing reached us, '
                     'so this is wiring / adapter / port, not framing. Run '

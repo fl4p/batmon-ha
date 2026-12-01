@@ -107,6 +107,9 @@ def daly_set_soc_payload(soc: float, now: Optional[time.struct_time] = None) -> 
 
 class DalyBt(BtBms):
     TIMEOUT = 12
+    # The SoC write may be an EEPROM write; its ack latency is unmeasured, so it
+    # keeps the long wait even where TIMEOUT is shortened (daly_uart).
+    SET_SOC_TIMEOUT = 12
 
     SOC_NOT_FULL_YET = 99.1  # when the gauge reaches 100% but no OV yet
 
@@ -339,7 +342,7 @@ class DalyBt(BtBms):
         with await self._fetch_futures.acquire_timeout(0x21, timeout=self.TIMEOUT / 2):
             await self.client.write_gatt_char(self.UUID_TX, msg)
             try:
-                resp = await self._fetch_futures.wait_for(0x21, self.TIMEOUT)
+                resp = await self._fetch_futures.wait_for(0x21, self.SET_SOC_TIMEOUT)
                 # dbus-serialbattery treats byte 0 == 1 as success
                 if resp[0] != 1:
                     self.logger.warning('%s set soc rejected, reply %s', self.name, bytes(resp).hex())
