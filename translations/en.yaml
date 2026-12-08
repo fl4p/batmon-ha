@@ -180,6 +180,22 @@ configuration:
   influxdb_database:
     name: InfluxDB database
     description: Database (bucket) name to write samples to.
+  fugu_adv_key:
+    name: Fugu charger BLE key
+    description: >-
+      Shared key (32 hex digits) to broadcast one BMS as authenticated BLE advertisements for Fugu MPPT chargers, which use them while MQTT is down. Empty: off.
+  fugu_adv_bms:
+    name: Fugu charger BMS
+    description: >-
+      Device to broadcast (not needed with one device).
+  fugu_adv_adapter:
+    name: Fugu charger adapter
+    description: >-
+      Bluetooth controller for the broadcast, e.g. hci0 (default).
+  fugu_adv_interval_ms:
+    name: Fugu charger advert interval
+    description: >-
+      Advertising interval in ms (default 100).
   telemetry:
     name: SoH and cell resistance telemetry
     description: >-

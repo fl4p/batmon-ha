@@ -164,6 +164,11 @@ Add an entry under `devices` for each BMS. The add-on reads all of them.
   ESPHome proxy. Only useful with several proxies.
 * `influxdb_host`, `influxdb_username`, `influxdb_password`, `influxdb_database`, `influxdb_ssl`,
   `influxdb_verify_ssl`: write samples to InfluxDB, see [doc/InfluxDB.md](doc/InfluxDB.md).
+* `fugu_adv_key`, `fugu_adv_bms`, `fugu_adv_adapter`, `fugu_adv_interval_ms`: broadcast one BMS's samples as
+  authenticated BLE advertisements, which Fugu MPPT chargers in range use while MQTT is down. `fugu_adv_key` (32 to 64 hex
+  digits, the charger's `ble.conf::bms_adv_key`) turns it on; `fugu_adv_bms` names the device (not needed with one),
+  `fugu_adv_adapter` the controller (`hci0`, default), `fugu_adv_interval_ms` the advert interval (100). Frame format:
+  `bmslib/adv_broadcast.py`.
 * `gui`, `gui_port`, `gui_push_period`, `gui_allow_direct`: web UI, off under HA. See [doc/GUI.md](doc/GUI.md).
 * `telemetry`: send anonymized samples to the developer, on by default. See [doc/Telemetry.md](doc/Telemetry.md).
 * `jk_settings`: show JK settings (BLE, firmware ≥ 11) in HA. A device's `settings_write` (`all` and/or a comma list of

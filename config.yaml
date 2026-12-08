@@ -196,6 +196,10 @@ schema:
   influxdb_database: "str?"
 
   telemetry: "bool?"
+  fugu_adv_key: "password?"
+  fugu_adv_bms: "str?"
+  fugu_adv_adapter: "str?"
+  fugu_adv_interval_ms: "int(100,10240)?"
 
   # Experimental: estimate the per-cell resistance of LiFePO4 packs from the
   # sampled current and cell voltages, published as a `cell_resistance` sensor

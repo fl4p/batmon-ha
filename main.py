@@ -475,6 +475,20 @@ async def main():
         except Exception as e:
             logger.warning('Failed to load influxdb sink: %s', e)
 
+    if user_config.get('fugu_adv_key'):
+        try:
+            from bmslib.adv_broadcast import FuguAdvSink
+            adv_names = [b.name for b in bms_list]
+            bms_name = user_config.get('fugu_adv_bms') or (adv_names[0] if len(adv_names) == 1 else None)
+            if bms_name not in adv_names:
+                raise ValueError('fugu_adv_bms must name one of the devices: %s' % ', '.join(adv_names))
+            sinks.append(FuguAdvSink(bms_name, user_config['fugu_adv_key'],
+                                     adapter=user_config.get('fugu_adv_adapter') or 0,
+                                     interval_ms=float(user_config.get('fugu_adv_interval_ms') or 100)))
+            logger.info('fugu_adv: broadcasting %s on %s', bms_name, user_config.get('fugu_adv_adapter') or 'hci0')
+        except Exception as e:
+            logger.error('fugu_adv sink disabled: %s', e)
+
     if user_config.get("telemetry") == False:
         logger.debug(
             "Anonymous telemetry is OFF. If enabled, batmon sends battery "

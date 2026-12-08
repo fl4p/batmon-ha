@@ -184,6 +184,22 @@ configuration:
   influxdb_database:
     name: InfluxDB-Datenbank
     description: Datenbank- (bzw. Bucket-)Name für die Datenpunkte.
+  fugu_adv_key:
+    name: Fugu-Lader BLE-Schlüssel
+    description: >-
+      Gemeinsamer Schlüssel (32 Hex-Ziffern), um ein BMS als authentifizierte BLE-Advertisements für Fugu-MPPT-Lader zu senden, die sie bei MQTT-Ausfall nutzen. Leer: aus.
+  fugu_adv_bms:
+    name: Fugu-Lader BMS
+    description: >-
+      Zu sendendes Gerät (bei nur einem Gerät nicht nötig).
+  fugu_adv_adapter:
+    name: Fugu-Lader Adapter
+    description: >-
+      Bluetooth-Controller für das Senden, z. B. hci0 (Standard).
+  fugu_adv_interval_ms:
+    name: Fugu-Lader Advertising-Intervall
+    description: >-
+      Advertising-Intervall in ms (Standard 100).
   telemetry:
     name: SoH- und Zellwiderstands-Telemetrie
     description: >-

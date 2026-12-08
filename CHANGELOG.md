@@ -1,5 +1,7 @@
 ## [unreleased]
 
+* `fugu_adv_key`: broadcast one BMS's samples as authenticated BLE advertisements for Fugu MPPT chargers, a fallback for when MQTT is down.
+
 ## [2.37]
 
 * Fix: Daly RS485: a unit that drops a request is asked again once, and a missing reply holds the bus 2 s instead of 12 s, which stalled every other unit on the bus (#398).

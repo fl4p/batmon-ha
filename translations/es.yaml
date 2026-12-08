@@ -194,6 +194,22 @@ configuration:
   influxdb_database:
     name: Base de datos InfluxDB
     description: Nombre de la base de datos (o bucket) donde escribir las muestras.
+  fugu_adv_key:
+    name: Clave BLE del cargador Fugu
+    description: >-
+      Clave compartida (32 dígitos hex) para emitir un BMS como anuncios BLE autenticados para cargadores Fugu MPPT, que los usan cuando MQTT no está disponible. Vacío: desactivado.
+  fugu_adv_bms:
+    name: BMS del cargador Fugu
+    description: >-
+      Dispositivo a emitir (no hace falta con un solo dispositivo).
+  fugu_adv_adapter:
+    name: Adaptador del cargador Fugu
+    description: >-
+      Controlador Bluetooth para la emisión, p. ej. hci0 (por defecto).
+  fugu_adv_interval_ms:
+    name: Intervalo de anuncio del cargador Fugu
+    description: >-
+      Intervalo de anuncio en ms (por defecto 100).
   telemetry:
     name: Telemetría de SoH y resistencia de celda
     description: >-
