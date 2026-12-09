@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import math
 import struct
+import time
 
 from bmslib.adv_broadcast import FuguAdvSink, adv_data, encode_frame, parse_key, FRAME_LEN
 from bmslib.bms import BmsSample
@@ -56,6 +57,13 @@ class FakeAdv:
         self.remove()
 
 
+def _until(cond, t=2.):
+    end = time.monotonic() + t
+    while not cond():
+        assert time.monotonic() < end
+        time.sleep(0.01)
+
+
 def test_sink_counter_and_bms_filter():
     adv = FakeAdv()
     sink = FuguAdvSink('pack', KEY.hex(), advertiser=adv)
@@ -65,11 +73,14 @@ def test_sink_counter_and_bms_filter():
     assert adv.data == []
     sink.publish_sample('pack', s)
     sink.publish_voltages('pack', [3300, 3315, 3290])
+    _until(lambda: len(adv.data) == 1)
     sink.publish_sample('pack', s)  # same second: skipped, the counter stays the sample time
     sink.publish_voltages('pack', [3300, 3315, 3290])
     sink.publish_sample('pack', BmsSample(26.5, 10., timestamp=1001.2))
     sink.publish_voltages('pack', [3300, 3315, 3290])
+    _until(lambda: len(adv.data) == 2)
     sink.publish_voltages('pack', [3300, 3315, 3290])  # no new sample: nothing sent
+    time.sleep(0.1)
     assert len(adv.data) == 2
     c = [struct.unpack_from('<I', d, 6)[0] for d in adv.data]
     assert c == [1000, 1001]
@@ -82,3 +93,23 @@ def test_sink_counter_and_bms_filter():
 def test_zero_cell_voltage_is_not_available():
     for v in (0., -0.4, 0.0004):
         assert struct.unpack_from('<H', encode_frame(KEY, 1, v, 1.), 6)[0] == 0
+
+
+class SlowAdv(FakeAdv):
+    def set_data(self, ad):
+        time.sleep(1.)
+        super().set_data(ad)
+
+
+def test_slow_mgmt_does_not_block_sampling_and_advert_expires():
+    adv = SlowAdv()
+    sink = FuguAdvSink('pack', KEY.hex(), advertiser=adv, expire_s=0.4)
+    t0 = time.monotonic()
+    for ts in (1000., 1001., 1002.):
+        sink.publish_sample('pack', BmsSample(26.5, 10., timestamp=ts))
+        sink.publish_voltages('pack', [3300, 3310])
+    assert time.monotonic() - t0 < 0.2
+    _until(lambda: adv.data, 3.)
+    _until(lambda: adv.removed == 1, 3.)  # no sample for expire_s
+    assert struct.unpack_from('<I', adv.data[-1], 6)[0] == 1002  # coalesced to the newest
+    sink.close()

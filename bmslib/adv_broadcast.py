@@ -136,7 +136,9 @@ class MgmtAdvertiser:
         if self._sock is None:
             self._open()
         # the channel also carries every mgmt event (Device Found while anything scans): drop what queued up
-        while select.select([self._sock], [], [], 0)[0]:
+        for _ in range(256):
+            if not select.select([self._sock], [], [], 0)[0]:
+                break
             self._sock.recv(1024)
         self._sock.send(struct.pack('<HHH', op, self.index, len(params)) + params)
         end = time.monotonic() + timeout
@@ -212,10 +214,12 @@ class FuguAdvSink(BmsSampleSink):
         self.adv = advertiser
         self._sample: Optional[BmsSample] = None
         self._counter = 0
-        self._last = 0.
-        self._err_t = 0.
-        self._lock = threading.Lock()
-        threading.Thread(target=self._expire_loop, name='fugu_adv', daemon=True).start()
+        self._frame: Optional[bytes] = None  # newest frame for the worker
+        self._wake = threading.Event()
+        self._stop = False
+        # the worker owns the mgmt socket: its replies can take seconds, the sampling loop must not wait for them
+        self._thread = threading.Thread(target=self._worker, name='fugu_adv', daemon=True)
+        self._thread.start()
 
     def publish_sample(self, bms_name: str, sample: BmsSample, tags=None):
         if bms_name == self.bms:
@@ -234,28 +238,36 @@ class FuguAdvSink(BmsSampleSink):
             return  # the counter is the sample time: one frame per second at most
         self._counter = ts
         cap = s.aged_capacity if math.isfinite(s.aged_capacity) else s.capacity
-        frame = encode_frame(self.key, self._counter, max(voltages) / 1000, s.current, s.voltage, s.charge, cap,
-                             (max(voltages) - min(voltages)) / 1000, s.temperatures)
-        with self._lock:
+        self._frame = encode_frame(self.key, self._counter, max(voltages) / 1000, s.current, s.voltage, s.charge,
+                                   cap, (max(voltages) - min(voltages)) / 1000, s.temperatures)
+        self._wake.set()
+
+    def close(self, timeout=10.):
+        self._stop = True
+        self._wake.set()
+        self._thread.join(timeout)
+
+    def _worker(self):
+        last = 0.  # monotonic time of the last frame sent, 0 = no advert
+        err_t = -1e9
+        while not self._stop:
+            self._wake.wait(min(5., self.expire_s / 4))
+            self._wake.clear()
+            frame, self._frame = self._frame, None
             try:
-                self.adv.set_data(adv_data(frame))
-                self._last = time.monotonic()
-            except Exception as e:  # never break the sampling loop
-                if time.monotonic() - self._err_t > 300:
-                    self._err_t = time.monotonic()
-                    logger.warning('fugu_adv: %s', e)
-
-    def close(self):
-        with self._lock:
-            self._last = 0.
-            self.adv.close()
-
-    def _expire_loop(self):
-        # A BMS link loss stops the samples: drop the advert so no charger takes old values as current
-        while True:
-            time.sleep(5)
-            with self._lock:
-                if self._last and time.monotonic() - self._last > self.expire_s:
-                    self._last = 0.
+                if frame is not None:
+                    self.adv.set_data(adv_data(frame))
+                    last = time.monotonic()
+                elif last and time.monotonic() - last > self.expire_s:
+                    # a BMS link loss stops the samples: drop the advert so no charger takes old values as current
+                    last = 0.
                     self.adv.remove()
                     logger.info('fugu_adv: no sample for %.0f s, advert removed', self.expire_s)
+            except Exception as e:  # keep the worker alive
+                if time.monotonic() - err_t > 300:
+                    err_t = time.monotonic()
+                    logger.warning('fugu_adv: %s', e)
+        try:
+            self.adv.close()
+        except Exception as e:
+            logger.debug('fugu_adv: close: %s', e)
