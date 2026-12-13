@@ -649,7 +649,7 @@ def publish_hass_discovery(client, device_topic, expire_after_seconds: int, samp
     for topic, data in discovery_msg.items():
         j = json.dumps(data)
         logger.debug('discovery msg %s: %s', topic, j)
-        mqtt_single_out(client, topic, j)
+        mqtt_single_out(client, topic, j, retain=True)
 
 
 # ------------------------------------------------------------------ JK settings (jk_settings option)
@@ -728,9 +728,9 @@ def publish_jk_settings_discovery(client, device_topic, device_json, writable, e
     }
 
     for topic, data in (remove_msg.items() if removals else ()):
-        mqtt_single_out(client, topic, data)
+        mqtt_single_out(client, topic, data, retain=True)
     for topic, data in discovery_msg.items():
-        mqtt_single_out(client, topic, json.dumps(data))
+        mqtt_single_out(client, topic, json.dumps(data), retain=True)
 
 
 class MqttSettingsPublisher:
