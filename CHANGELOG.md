@@ -2,7 +2,7 @@
 
 ## [2.38] - 2026-12-15
 
-* Fix: after a Home Assistant or MQTT broker restart, every batmon entity stayed unavailable until the next discovery round (up to 5 min); discovery is re-sent on Home Assistant's birth message and on every broker reconnect (#442).
+* Fix: after a Home Assistant or broker restart, batmon entities stayed unavailable for up to 5 min; discovery is re-sent on Home Assistant's birth message and on every MQTT reconnect (#442).
 * `fugu_adv_key`: broadcast one BMS's samples as authenticated BLE advertisements for Fugu MPPT chargers, a fallback for when MQTT is down.
 
 ## [2.37] - 2026-12-01
