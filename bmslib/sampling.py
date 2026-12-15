@@ -108,6 +108,11 @@ class PeriodicBoolSignal:
     def __bool__(self):
         return self.state
 
+    def trigger(self):
+        """Fire on the next check; the period restarts from there."""
+        self.state = True
+        self._last_t = 0
+
     def set_time(self, t):
         if self._last_t == 0:
             self._last_t = t
@@ -271,6 +276,7 @@ class BmsSampler:
 
         self.period_pub = PeriodicBoolSignal(period=publish_period or 0)
         self.period_discov = PeriodicBoolSignal(60 * 5)
+        self._discovery_seen = 0.  # last mqtt_util.request_discovery() round handled
         self.period_30s = PeriodicBoolSignal(period=30)
 
         self._t_wd_reset = time.monotonic()  # watchdog
@@ -932,6 +938,12 @@ class BmsSampler:
                                 self._last_power, sample.power, PWR_CHG_REG)
                 self._t_last_power_jump = t_now
             self._last_power = sample.power
+
+            # HA restarted (birth message) or the broker connection was re-established
+            due = mqtt_util.discovery_due(self._discovery_seen)
+            if due:
+                self._discovery_seen = due
+                self.period_discov.trigger()
 
             if self.period_discov or self.period_pub or (t_now - self._t_last_power_jump) < PWR_CHG_HOLD:
                 sample = self.downsampler.pop()
