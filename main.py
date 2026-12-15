@@ -424,6 +424,10 @@ async def main():
                 bmslib.mqtt_util.subscribe_state_topics(client)
                 # switches, set SOC and JK settings commands (no-op before the first sample)
                 bmslib.mqtt_util.resubscribe_commands(client)
+                # HA's birth message, and a discovery round now: after a broker restart HA
+                # has lost the (non-retained) discovery configs too
+                bmslib.mqtt_util.subscribe_ha_status(client)
+                bmslib.mqtt_util.request_discovery()
 
         def _on_disconnect(client, userdata, flags, reason_code, properties):
             # a refused CONNACK is followed by a disconnect too; only report
