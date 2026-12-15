@@ -3,12 +3,12 @@
 * Fix: after a Home Assistant or MQTT broker restart, every batmon entity stayed unavailable until the next discovery round (up to 5 min); discovery is re-sent on Home Assistant's birth message and on every broker reconnect (#442).
 * `fugu_adv_key`: broadcast one BMS's samples as authenticated BLE advertisements for Fugu MPPT chargers, a fallback for when MQTT is down.
 
-## [2.37]
+## [2.37] - 2026-12-01
 
 * Fix: Daly RS485: a unit that drops a request is asked again once, and a missing reply holds the bus 2 s instead of 12 s, which stalled every other unit on the bus (#398).
 * New wired type `jk_pb_uart_passive` for JK-PB parallel groups: reads the master (address 0) and every slave by listening to the master's polling on RS485-1, without sending anything (#439, #440).
 
-## [2.36]
+## [2.36] - 2026-11-30
 
 * Fix: JK: when status frames arrived while the re-sent status query was still being written (a slow ESPHome proxy), the sample failed with `KeyError: 'future 2 not found'` (#391).
 * Fix: Daly RS485 with several units on one bus: switch and SoC writes could collide with another unit's request; a switch write before the first status read failed with `KeyError` (#398).
@@ -35,18 +35,18 @@
 * SoC gauge error: also checked, as 100 %, when a charge ends with the highest cell held at 3.45 V or more for 3 min, so packs not balanced at the top get it too.
 * `pack_temp_estimator` keeps its estimate across a restart, so `impedance_estimator` on packs with only a MOSFET probe no longer waits another 10 h after each restart.
 
-## [2.35]
+## [2.35] - 2026-11-19
 
 * Fix: the web GUI showed nothing for a `cell_capacity_estimator` that was already disabled when the add-on started, instead of the reason it is off.
 * JK: when a BMS stops sending status on a live link (a JK-B2A20S20P sw 19.31 does this about 5 h into every connection, #391), batmon re-sends the status query once before its no-data watchdog reconnects.
 
-## [2.34]
+## [2.34] - 2026-11-18
 
 * Fix: the experimental `cell_capacity_estimator` disconnected any BMS it was enabled for: it crashed on the first sample after a restart, and its own failure path raised instead of disabling the estimator.
 * `cell_capacity_estimator`: each cell's capacity is now also shown as SoH, a percentage of the device's `capacity:` option.
 * The web GUI shows the estimated SoH/Qmax, SoC gauge error, cell resistance and pack temperature when their estimators are on; hover a row for what it rests on.
 
-## [2.33]
+## [2.33] - 2026-11-18
 
 * Fix: a serial port could stay open for the rest of the process when a cancelled connect finished during shutdown; the reference is now released without the event loop's executor.
 * Fix: a backwards clock correction could postpone the no-data-flowing reconnect watchdog and the settings re-send after a discovery; both now measure elapsed time.
@@ -59,13 +59,13 @@
 * New experimental `cell_capacity_estimator` (off by default): each cell's capacity in Ah with its uncertainty, from the voltage knees at full charge and deep discharge, shown in the web GUI (doc/Cell Capacity.md).
 * Qmax/SoH: a current offset the BMS hides at rest (0.2–0.5 A on JK packs) read charge segments high and discharge segments low; it is measured between full charges (from 5 cycles) and removed.
 
-## [2.32]
+## [2.32] - 2026-11-17
 
 * Fix: stopping during a sampling interval or retry backoff waits at most half a second for that sleep, leaving time for connection cleanup and state saving (#391).
 * Fix (`jk`): 32-cell BMSes such as the JK-BD6A32S failed at connect with `num_cells unexpected 32`; the cell count check stopped at 24 (#432).
 * Quieter logs: no habluetooth `bleak-retry-connector` warning or per-attempt connection-path line, `normal connect failed` and `Power jump/noise` only with `verbose_log`, and `device not found` names no adapter with `ble_stack: esphome`.
 
-## [2.31]
+## [2.31] - 2026-11-15
 
 * Fix (`lipower`): ECTIVE AccuBox 120S and other BM X boxes connected but never answered, because the bundled aiobmsble lacks their device IDs `0xBA` and `0x38` (#407).
 * A stopping add-on had 3 s before it was killed, possibly before it closed its ESPHome proxy connections, so the next start could be refused (#391); it now gets 20 s.
@@ -81,7 +81,7 @@
 * A BMS that is out of range no longer holds up the other devices for up to 10 s, and `type: auto` connects once instead of up to three times.
 * `soh_estimator`, `impedance_estimator`: saved state no longer carries a code fingerprint, so saved Qmax/SoH segments and Cell Resistance windows are discarded once more and relearned; later updates keep them unless the saved data changes meaning.
 
-## [2.30]
+## [2.30] - 2026-11-14
 
 * Fix: a `:<n>` suffix on a type without an address (`jk_uart`, `jbd_uart`, `pace_uart`, `basen_uart`) crashed with a TypeError; it is now refused with a clear message.
 * New `mqtt_json_topics` option (off by default): each sample, the cell voltages, temperatures and meters also as one JSON object per device under `<alias>/json/` (#204, thanks @coconup).
@@ -91,7 +91,7 @@
 * `soh_estimator`: new `SoC gauge error` diagnostic, the BMS's SoC minus what each full charge or rest near empty says. A gauge that never resyncs shows up there (doc/SoC.md).
 * `impedance_estimator`, `soh_estimator`: the estimator code moved to `bmslib/estimators/`, which changes the code fingerprint of saved state, so saved Cell Resistance windows and Qmax/SoH segments are discarded once and relearned.
 
-## [2.29]
+## [2.29] - 2026-11-13
 
 * Fix (`ant`): a BLE fragment ending in byte `0x55` was taken as the frame end, so the whole reply was dropped and the read timed out; frames are now complete by length (#431).
 * Fix (`ant`): sub-zero temperatures read as ~65535 °C; probe and MOS temperatures are signed (#431, thanks @yosle for the protocol spec).
@@ -104,7 +104,7 @@
 * Fix (`ble_stack: esphome`): one unreachable proxy held start-up forever, so nothing was polled. Start-up now waits at most 10 s; an offline proxy keeps reconnecting in the background (#430).
 * Fix: the 2.28 fix that saves state before an MQTT-watchdog exit almost never ran, because the event-loop check fired first; the final store now runs on that path too (#391).
 
-## [2.28]
+## [2.28] - 2026-11-01
 
 * Fix: when the MQTT watchdog exited the add-on, energy counters, Qmax/SoH and cell-resistance state could go unsaved, because the main loop rarely reached its final store before the forced exit (#391).
 
@@ -120,7 +120,7 @@
 * Fix (`daly2`): a switch write the BMS rejected no longer echoes the requested state to Home Assistant; the next sample publishes the register state.
 * Fix (`soh_estimator`): a set SOC or JK capacity write from batmon moved the charge counter unseen, so a restart soon after could keep a Qmax segment with charge missing. Saved Qmax history restarts once.
 
-## [2.27]
+## [2.27] - 2026-10-28
 
 * Fix (JK settings): on firmware without Cell RCV/RFV (HW 11A, FW 11.54), read as 0 V, every SOC 100% write was rejected. Writes to RCV/RFV themselves are now refused instead of locking all writes (#426).
 * `impedance_estimator`: Cell Resistance is now normalised to 25 °C (−2.5 %/°C) by a BMS probe or the warmed-up `pack_temp_estimator`; MOSFET-only packs get none. Saved windows are discarded once.
@@ -128,7 +128,7 @@
 * Fix (`jk`): disconnecting an already dropped link crashed the add-on's shutdown and skipped the base disconnect and saving the final state (#391).
 * Doc: an ESPHome proxy serves BLE to one API client only; one shared with Home Assistant silently stops all BMS on it after an HA reconnect (#391).
 
-## [2.26]
+## [2.26] - 2026-10-23
 
 * New wired type `jbd_hv_uart` for JBD / LWS high-voltage BMSes (up to 200 cells) on RS485. Decoded from the reporter's captures and checked against the vendor tool's export (#424).
 * Wired BMSes can use a network serial server: `adapter: tcp://host:port` (or `rfc2217://`). Before, the URL was cut at its last colon and `8880` opened as a file (#422).
@@ -140,7 +140,7 @@
 * Fix: switches and set SOC stopped reacting after an MQTT broker restart, because their command subscriptions were lost. They are now re-subscribed (#420).
 * Fix (`jk`): a switch or set-SOC command sent right after a settings read could be acknowledged by the BMS and then ignored. It waits 1 s after the read (#421).
 
-## [2.25]
+## [2.25] - 2026-10-17
 
 * Fix (`_ble` types): only the mean of the BMS's temperature probes was published. Now every probe has its own `temperatures/<n>`, and the MOSFET probe is `mosfet_status/temperature` (#417).
 * New wired type `felicity_uart` for Felicity 48 V packs: the BLE `felicity` needs bonding and loses the link to scan contention. Voltronic protocol, decoded against captures only (#415).
@@ -153,7 +153,7 @@
 * `soh_estimator` with `capacity:` set now fetches cell voltages every 10 s while charging. Qmax reads up to a few % low when the charger's absorption voltage is low.
 * Fix (`soh_estimator`): a BMS counter stopped just before a shutdown passed the restart check (49 Ah published for 98). Segments across a restart now wait until the counter moves again.
 
-## [2.24]
+## [2.24] - 2026-10-06
 
 * Fix: 2.23's `daly` connect could fail every time on a module that drops the first request after connecting, because the learned address was asked once; now it is retried (#416).
 * Fix (`soh_estimator`): a restart with the BMS's counter held at its full end could still pass with a whole-number SoC. The stop rule now also checks the reported SoC.
@@ -166,11 +166,11 @@
 * Fix (`soh_estimator`): a published Qmax/SoH stayed in Home Assistant for up to a year after it stopped being valid (corrected `capacity:`, mismatch, estimator disabled). It is now cleared to unknown.
 * Fix (`soh_estimator`): a BMS counter stopped before a restart went unnoticed when ±22 A netted to zero (49 Ah published for 98). It now counts the charge moved either way.
 
-## [2.23]
+## [2.23] - 2026-10-05
 
 * Fix: 2.22's `daly` host-address fallback could stick on `0x40` for a module answering only `0x80`. `daly` now settles layout and address on connect; `daly_uart` no longer logs address switches (#416).
 
-## [2.22]
+## [2.22] - 2026-10-05
 
 * Experimental `impedance_estimator` (off by default): publishes per-cell resistance of LiFePO4 packs as a `Cell Resistance` sensor in mΩ; small packs may never draw the current steps it needs (doc/Cell Resistance.md).
 * The cell resistance estimator saves its state per BMS (`impedance_<name>.json`), so a restart keeps the collected windows instead of starting the warm-up again.
@@ -183,7 +183,7 @@
 * `daly2` timeouts now say to try `type: daly`: Daly modules that speak the classic `A5` protocol have the same `fff0` GATT layout and silently ignore Modbus requests (#416).
 * Fix: telemetry uploaded either a device's pack samples or its cell voltages, rarely both, because the two shared one 15 s slot. Each now has its own.
 
-## [2.21]
+## [2.21] - 2026-09-23
 
 * New `ble_request_timeout`: how long an aiobmsble (`_ble`) device gets to answer one request, default 5 s. Raise it for a pack that times out in `_await_msg` (#415).
 * `pin:` now works for the aiobmsble types (`felicity`, `daly_ble`, ...): it was dropped, so packs serving GATT only to bonded centrals never connected; batmon now bonds via BlueZ (#415).
@@ -203,7 +203,7 @@
 * Fix (`ble_stack: bumble`): every aiobmsble BMS was skipped as `Unknown device type`, because the bundled `bleak_retry_connector` shim lacked names aiobmsble >= 0.25 imports. Same bug as #385 (#407).
 * `ble_stack: bluek`: a dropped BLE link now logs `link lost (…)` with the kernel's reason, e.g. `Connection timed out`, instead of a later causeless `TX BLE request error` (#403).
 
-## [2.20]
+## [2.20] - 2026-09-03
 
 * New wired types: `jbd_uart` (RS485), `jk_pb_uart` (JK-PB, RS485), `seplos_uart` (Seplos V2, RS485), `renogy_uart` (Modbus RTU). Bus address via `type: <name>:<addr>`. Tested against reference frames only.
 * `set SOC` number entity to correct a drifted SOC gauge from HA. Daly: command 0x21. JK firmware >= 11: register 0x6E. Untested on hardware (#144).
@@ -213,7 +213,7 @@
 * MQTT discovery: `state_class` on capacity, remaining charge, throughput and the meters, so HA keeps long-term statistics for them (#232).
 * MQTT: a refused login is reported once as `refused the connection: Not authorized` instead of endless `publish failed: 4` and a watchdog exit (#269).
 
-## [2.19]
+## [2.19] - 2026-09-03
 
 * JBD: report which cells the balancer is bleeding, as a `balancing` binary sensor and a `balancing cells` list (e.g. `1,5,18`) (#283).
 * Fix (JBD): a basic-info frame whose NTC count byte overruns the payload is rejected instead of creating hundreds of phantom -273 °C temperature sensors in HA (#321).
@@ -225,15 +225,15 @@
 * `concurrent_sampling`: a device that keeps failing now backs off up to 10 min (was 60 s), so its retries stop starving healthy neighbours on the same ESPHome proxy (#405).
 * Fix: a BMS failing every cycle for ~5 days crashed its fetch loop with `OverflowError` from the `1.1 ** n` error backoff; the exponent is now clamped.
 
-## [2.18]
+## [2.18] - 2026-09-01
 
 * Fix (`ble_stack: bluek`): endless `[Errno 16] Resource busy`, reported as `device not found`, when bluetoothd held the device's ATT channel. bluek now drops that link before retrying (#403).
 
-## [2.17]
+## [2.17] - 2026-08-24
 
 * Bundled aiobmsble updated 0.25.0 → 0.27.0: fixes a permanent bogus Seplos v2 `problem_code` (#400, aiobmsble#98/#240), adds the `pwrboozt_bms` type and a TDT firmware-v1.1 current/charge fix.
 
-## [2.16]
+## [2.16] - 2026-08-19
 
 * Several Daly can share one RS485 bus: same `adapter:`, a board number each (`type: daly_uart:1`, `daly_uart:2`, …). Duplicate board numbers and mixed baud rates are rejected (#398).
 * Fix: every wired BMS reply (`daly_uart`, `jk_uart`, `pace_uart`, `basen_uart`) arrived a full command timeout late (12 s for Daly) when the event loop was idle. BLE was unaffected.
@@ -249,7 +249,7 @@
 * `tdt_nocrc`: a TDT/XiaoXiang variant accepting frames with a wrong firmware CRC, shipping since 2.14. Its invalid-CRC warning is now logged once per device, not per connection (#394).
 * Docs: Daly RS485 wiring that works (XH 5-pin: 1 = B−, 2 = A+, 3 = GND — GND is required), and UART/Bluetooth port sharing differs per Daly (#398).
 
-## [2.15]
+## [2.15] - 2026-08-11
 
 * Fix: `daly_uart` addressed RS485 board 1 unconditionally, so a Daly whose board number was changed from the factory default answered nothing at all. Set it with `type: daly_uart:2` (#398).
 * Fix: wired Daly requests went unanswered because their unused payload was padded with `0x00`; they now use `0xAA` like dbus-serialbattery, plus a 20 ms gap between commands (#398).
@@ -258,32 +258,32 @@
 * Fix: a bad option for one device (e.g. `daly_uart:0`) aborted the whole add-on before any battery started. Such a device is now skipped with an error.
 * Fix: Daly MOSFET switch writes always used the BLE address byte, so charge/discharge toggles were ignored over UART/RS485.
 
-## [2.14]
+## [2.14] - 2026-08-08
 
 * Fix: the add-on appeared to hang for minutes after a failed BLE subscribe, reading every characteristic at 30 s each over an ESPHome proxy. Reads are now capped (#391).
 * Install failing with `Could not find a version that satisfies the requirement bleak==2.0.0` means python < 3.10 or unreachable PyPI; the build now checks both (#397).
 * Fix: `daly_uart` got no response over RS485 (`got 0/1 responses`): the serial transport ignored per-model framing. Same bug affected `basen_uart` and `pace_uart` (#398, #396).
 
-## [2.13]
+## [2.13] - 2026-07-29
 
 * MQTT discovery now sets `state_class: measurement` on temperature (`temperatures_1..N`) and cell-voltage sensors, so HA keeps long-term statistics for them (#395).
 * `bt_diagnostics` with `ble_stack: esphome` now names the registered proxy scanners instead of the host's hci adapters, and no longer passes `adapter:` to the proxy scanner (#391).
 
-## [2.12]
+## [2.12] - 2026-07-29
 
 * Fix: the watchdog's error counter never reset during serial sampling (the default), so errors eventually stalled both BMS a minute each and sampling aborted at 200 (#391).
 
-## [2.11]
+## [2.11] - 2026-07-28
 
 * Fix: the retry backoff from 2.10 was only cleared by a good sample, so a BMS failing `fetch_voltages` kept its not-found streak. It now clears on connect (#391).
 
 
-## [2.10]
+## [2.10] - 2026-07-28
 
 * Fix: the device-not-found retry backoff escalated on polling cadence, not failures, so an unreachable BMS dropped to one retry per 5 minutes after 3 failed connects (#391).
 
 
-## [2.09]
+## [2.09] - 2026-07-26
 
 * `sok` now routes to the aiobmsble `abc_bms` decoder; fixes `timeout waiting for 193` on current SOK/ABC firmware (#390, #222, #178). Old native driver stays as `sok_legacy`.
 * Fix: JK `set_switch` never awaited `has_float_charger()`, so `float_charge` was offered on every model and each switch write leaked a RuntimeWarning (#391).
@@ -291,7 +291,7 @@
 * `telemetry` is now a documented add-on option (default on). Set `telemetry: false` to opt out of anonymous sample uploads.
 
 
-## [2.08]
+## [2.08] - 2026-07-19
 
 * Add `pace_uart` for PACE BMS over RS232/RS485 — SOK, SunGoldPower, Sunsynk and other PACE rebrands (#276).
 * Add `basen_uart` for Basen BMS over RS232/RS485.
@@ -304,24 +304,24 @@
 * bluek → `60d1c77`: fix a JK MTU stray-`0x03` crash-loop in service discovery (#386).
 
 
-## [2.07]
+## [2.07] - 2026-07-18
 
 * Removed per-device `ble_stack` (2.05 Approach A): it forced global `bleak`, whose pairing pre-step lacks `bluek`/`bumble` and crash-looped those devices. Use `ble_stack: bluek` globally (#386).
 
 
-## [2.06]
+## [2.06] - 2026-07-17
 
 * Fix: aiobmsble BMS wedged on `NotPermitted: Notify acquired` after a dropped keep-alive, failing every reconnect until restart. Now disconnects the stale instance first (#384).
 
 
-## [2.05]
+## [2.05] - 2026-07-15
 
 * Per-device `ble_stack`: override the global stack per device for mixed setups — only when global is `bleak`; `esphome`/aiobmsble stay global (#385).
 * bluek → `bd9070d`: answer a peripheral that server-initiates the ATT MTU exchange (JK failed with `unexpected ATT opcode 0x02`) (#385)
 * bluek `bleak_retry_connector` shim: add missing symbols so aiobmsble BMS (Daly `daly_ble`) load on bluek instead of "Unknown device type" (#385)
 
 
-## [2.04]
+## [2.04] - 2026-07-13
 
 * Standalone Docker: prebuilt multi-arch images at `ghcr.io/fl4p/batmon-ha` + a Helm chart in `charts/batmon-ha`. See [doc/Docker.md](doc/Docker.md) (#120)
 * `addon_main.sh` no longer needs bashio, so `ble_stack` (`bumble`/`bluek`/`esphome`) works outside Home Assistant
@@ -335,40 +335,40 @@
 * Fix: keep `bleak` at 2.x — `aiobmsble` (dep `bleak>=3.0.2`) silently upgraded it, overriding the `bleak==2.0.0` pin for #275. Install `aiobmsble==0.25.0` with `--no-deps` (#383)
 
 
-## [2.03]
+## [2.03] - 2026-06-25
 
 * Daly v2: fix MOSFET switch control — write regs `0x00A5` (charge) / `0x00A6` (discharge), confirmed by official-app HCI snoop; no password write needed (#356)
 
 
-## [2.02]
+## [2.02] - 2026-06-23
 
 * `type: snoop`: fingerprint incoming notifications against known protocol framing and suggest a `type:` (#375)
 
 
-## [2.01]
+## [2.01] - 2026-06-23
 
 * Daly v2: switch write that gets no echo logs a warning instead of blocking the mqtt queue 8s (#356)
 
 
-## [2.00]
+## [2.00] - 2026-06-23
 
 * Daly v2: cell voltages, MOSFET switch control, and correct charge/discharge MOSFET state (#356)
 
 
-## [1.99]
+## [1.99] - 2026-06-23
 
 * Daly v2 (`daly2`, Modbus-over-BLE): the I/O path was a stub that never sent the request. Adds CRC-16 framing, notification reassembly, and a `fff1/fff2`→`ff01/ff02` UUID fallback (#356).
 * SOC sensor: add `state_class: measurement` so HA records long-term statistics and it shows in the energy dashboard's battery-level selector (#374).
 
 
-## [1.98]
+## [1.98] - 2026-06-08
 
 * JK: throttle the per-packet `crc check failed` log when the UART carries junk (e.g. JK-PB firmware flooding `AT\r\n`, #370) — one line per 30s instead of an ERROR per packet.
 * Add `uart: true` to the manifest so wired BMSes (`address: serial`, e.g. `jk_uart`/`daly_uart`) work — host serial devices are now mapped in; `privileged:` alone never exposed them (#22, #225).
 * Keep `publish_period`/`expire_values_after` as visible required fields again — under the collapsed "unused optional" section the HA frontend silently dropped edits on save (#225)
 
 
-## [1.97]
+## [1.97] - 2026-05-26
 
 * Add `translations/{en,de,es}.yaml` in English, German and Spanish
 * Add `snoop` BMS to explore unknown types — passive read-out or active probe writes via a `:families` suffix on `type:` (e.g. `type: snoop:jbd,jk,daly`); see [doc/SNOOP.md](doc/SNOOP.md).
@@ -377,7 +377,7 @@
 * JK: restore sub-1% SOC precision lost in 1.95 by recomputing from `charge / aged_capacity`, keeping 1.95's `capacity` fix for aged 11.x packs (#369)
 
 
-## [1.96]
+## [1.96] - 2026-05-26
 
 * Add `esphome` BLE backend for [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy.html) devices — see README *BLE Stack*. Incompatible with ANT BMS.
 * Fix HA discovery topics when device alias contains `/` (#366)
@@ -385,7 +385,7 @@
 * InfluxDB: flush in a background task to avoid stalling the sample loop
 
 
-## [1.95]
+## [1.95] - 2026-05-25
 
 * Fix crash when   active balancers/meters report no `battery_level`/`current` (EK-24S4EB #357, CW20 #338)
 * Fix `UnicodeDecodeError` crash on JK BMS device info with non-UTF8 bytes (#349)
@@ -403,21 +403,21 @@
 * Pin `bluek` to a known-good commit
 
 
-## [1.93]
+## [1.93] - 2026-05-22
 
 * Fixd Dockerfile BUILD_ARGS
 * Add new bluetooth backend `bumble` for exclusive adapter access (use a dedicated ble adapter)
 * Add new bluetooth backend `bluek` for direct BlueZ access (Linux only, bypass DBus)
 * Reverted connection logic back to v1.90 (most stable)
 
-## [1.92]
+## [1.92] - 2025-11-28
 
 * Connecting logic using shared scanner
 * Rename meters sensor names
 * Changed order of options schema so BMS alias is now visible in visual editor
 * Show RSSI during ble scanﬂ
 
-## [1.91]
+## [1.91] - 2025-11-20
 
 * `aioblebms` v0.12
 * fix numeric precision
@@ -428,34 +428,34 @@
 * reduce logging verbosity
 * lazy imports of bms specific code
 
-## [1.90]
+## [1.90] - 2025-10-14
 
 * fix `mqtt_util` import
 
-## [1.89]
+## [1.89] - 2025-10-01
 
 * fix `NoneType doesn't define round method`
 
-## [1.88]
+## [1.88] - 2025-09-30
 
 * Add litime BMS (thanks @KOSSOII)
 * Fix temperature reading on first sample
 * Fix: add `adapter` to options schema
 
-## [1.87]
+## [1.87] - 2025-09-23
 
 * Fix PSK (pin) pairing (victron)
 
-## [1.86]
+## [1.86] - 2025-09-16
 
 * Fix display precision in HA (you might need to remove the device from MQTT integration and restart batmon)
 
-## [1.85]
+## [1.85] - 2025-09-08
 
 * Fix `'BleakClient' object has no attribute 'get_services'`
 * Fix `MQTT_HOST: unbound variable` (https://github.com/fl4p/batmon-ha/issues/314)
 
-## [1.84]
+## [1.84] - 2025-09-04
 
 * Upgrade Bleak version 1.1.0
 * Fix MQTT port not being queried from Supervisor API
@@ -465,7 +465,7 @@
 * JK: fix char specifier for newer version (https://github.com/fl4p/batmon-ha/issues/310)
 * Add exponential wait on sampling error
 
-## [1.83]
+## [1.83] - 2025-08-30
 
 * Fix supervolt characteristic specifiers
 * JK-PB2A16S20: add float_charge switch
@@ -477,13 +477,13 @@
 * Improved logging output on BLE connection issues
 * Pin python to version 3.12 in Dockerfile
 
-## [1.82]
+## [1.82] - 2025-02-03
 
 * Rollback bleak version to 0.20.2 (https://github.com/fl4p/batmon-ha/issues/275)
 * Fix JK frame version detection
 * Supervolt: add char UUIDs for newer version
 
-## [1.81]
+## [1.81] - 2025-02-02
 
 * Create separate venv with a modified bleak version for pairing.
   Speeds up start-up and doesn't break with lost internet connection
