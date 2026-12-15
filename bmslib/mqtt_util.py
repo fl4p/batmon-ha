@@ -907,6 +907,33 @@ def resubscribe_commands(mqtt_client: paho.Client):
         mqtt_client.subscribe(topic, qos=2)
 
 
+# ------------------------------------------------------------------ re-announce discovery
+# Discovery configs are not retained, so after an HA or broker restart HA knows no batmon
+# entity until the next periodic round (5 min). HA publishes its birth message
+# ('online' on homeassistant/status) when it starts, and a broker restart drops our
+# session: both request a discovery round, which every sampler picks up on its next
+# sample (the round also resends the states, see forget_published).
+HA_STATUS_TOPIC = 'homeassistant/status'
+HA_BIRTH_DELAY = 5  # s: let HA finish subscribing to the discovery topics first
+_discovery_requested_at = 0.0  # time.monotonic() at which the requested round is due, 0 = none yet
+
+
+def request_discovery(delay: float = 0.):
+    """Ask every sampler for a discovery round, due `delay` seconds from now."""
+    global _discovery_requested_at
+    _discovery_requested_at = time.monotonic() + delay
+
+
+def discovery_due(last_seen: float) -> float:
+    """The due time of a requested discovery round newer than `last_seen` that is due now, else 0."""
+    t = _discovery_requested_at
+    return t if last_seen < t <= time.monotonic() else 0.
+
+
+def subscribe_ha_status(client):
+    client.subscribe(HA_STATUS_TOPIC)
+
+
 def mqtt_message_handler(client, userdata, message: paho.MQTTMessage):
     # runs on paho's network thread: an exception here would end that thread,
     # and a state topic carries whatever the user pointed it at
@@ -914,6 +941,11 @@ def mqtt_message_handler(client, userdata, message: paho.MQTTMessage):
         payload = message.payload.decode("utf-8")
     except UnicodeDecodeError:
         logger.warning('ignoring a non-UTF-8 message on %s', message.topic)
+        return
+    if message.topic == HA_STATUS_TOPIC:
+        if payload == 'online':
+            logger.info('Home Assistant came online, re-sending discovery in %ds', HA_BIRTH_DELAY)
+            request_discovery(HA_BIRTH_DELAY)
         return
     state_cb = _state_callbacks.get(message.topic)
     if state_cb is not None:
