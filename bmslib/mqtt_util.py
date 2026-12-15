@@ -919,9 +919,15 @@ _discovery_requested_at = 0.0  # time.monotonic() at which the requested round i
 
 
 def request_discovery(delay: float = 0.):
-    """Ask every sampler for a discovery round, due `delay` seconds from now."""
+    """Ask every sampler for a discovery round, due `delay` seconds from now. A request
+    still pending is kept: moving it earlier (a reconnect right after HA's birth) would
+    run the round before HA subscribed, and moving it later (births in a row) could
+    postpone it for good. Either way the pending round covers the new request."""
     global _discovery_requested_at
-    _discovery_requested_at = time.monotonic() + delay
+    now = time.monotonic()
+    if _discovery_requested_at > now:
+        return
+    _discovery_requested_at = now + delay
 
 
 def discovery_due(last_seen: float) -> float:
