@@ -102,6 +102,18 @@ def test_decode_jk2_fw1706():
     })
 
 
+def test_decode_pb2a16s30p_fw1933_heating():
+    """JK-PB2A16S30P fw 19.33, app changes heating start/stop 10/12 -> 12/14 °C (#444)."""
+    before = decode_settings(_load("jk_settings_pb2a16s30p_fw19.33_heat10_12.bin"))
+    after = decode_settings(_load("jk_settings_pb2a16s30p_fw19.33_heat12_14.bin"))
+    assert (before["heating_start_temp"], before["heating_stop_temp"]) == (10, 12)
+    assert (after["heating_start_temp"], after["heating_stop_temp"]) == (12, 14)
+    assert before["heating"] is True
+    changed = {n for n in before if before[n] != after[n]}
+    # charge_utpr 9.0 -> 8.1 °C also changed between the two captures
+    assert changed == {"heating_start_temp", "heating_stop_temp", "charge_utpr"}
+
+
 def test_decode_only_readable_settings():
     d = decode_settings(_load(JK1))
     assert set(d) == {n for n, s in SETTINGS.items() if s.read is not None}
@@ -162,10 +174,7 @@ def test_table_shape():
         "disable_temperature_sensors", "gps_locked_charging", "gps_locked_discharging",
     })
     assert CRITICAL == frozenset(n for n, s in SETTINGS.items() if s.danger == "critical")
-    assert UNVERIFIED_WRITE == {
-        "heating_start_temp", "heating_stop_temp",
-        "discharge_utp", "discharge_utpr", "precharge_time",
-    }
+    assert UNVERIFIED_WRITE == {"discharge_utp", "discharge_utpr", "precharge_time"}
     for name, s in SETTINGS.items():
         assert s.name == name
         assert s.kind in ("number", "switch")

@@ -1,3 +1,7 @@
+## [unreleased]
+
+* JK settings: `heating_start_temp` and `heating_stop_temp` are writable (0…100 °C, start below stop); their frame offsets were confirmed on a JK-PB2A16S30P (#444).
+
 ## [2.38] - 2026-12-15
 
 * Fix: after a Home Assistant or broker restart, batmon entities stayed unavailable for up to 5 min; discovery is re-sent on Home Assistant's birth message and on every MQTT reconnect (#442).

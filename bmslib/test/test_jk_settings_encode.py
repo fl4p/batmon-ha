@@ -66,8 +66,8 @@ def test_encode_switch():
     ("rcv_time", 1.0),
     ("smart_sleep_voltage", 3.7),  # above max
     ("cell_count", 33),  # JKBt.connect() rejects more than 32 cells
-    ("heating_start_temp", 10),
-    ("heating_stop_temp", 20),
+    ("heating_start_temp", -1),  # negative storage not seen in a capture yet (#444)
+    ("heating_stop_temp", 101),
     ("discharge_utp", -10),
     ("discharge_utpr", -5),
     ("precharge_time", 5),
@@ -122,7 +122,7 @@ def test_parse_write_option():
     assert "cell_count" in parse_write_option("all,cell_count")
     assert parse_write_option("charge_utp, charge_utpr") == {"charge_utp", "charge_utpr"}
 
-    for bad in ("nope", "all,nope", "heating_start_temp", "rcv_time"):
+    for bad in ("nope", "all,nope", "discharge_utp", "rcv_time"):
         with pytest.raises(SettingError):
             parse_write_option(bad)
 
@@ -266,3 +266,17 @@ def test_implausible_settings(jk1):
 def test_scp_delay_only_when_named():
     assert "scp_delay" not in parse_write_option("all")
     assert "scp_delay" in parse_write_option("all, scp_delay")
+
+
+def test_validate_heating_start_below_stop():
+    pb = decode_settings(_load("jk_settings_pb2a16s30p_fw19.33_heat10_12.bin"))  # start 10, stop 12 (#444)
+    assert encode_setting("heating_start_temp", 11) == (0x37, [11])
+    assert encode_setting("heating_stop_temp", 14) == (0x38, [14])
+    validate_change("heating_start_temp", 11, pb)
+    validate_change("heating_stop_temp", 11, pb)
+    with pytest.raises(SettingError) as e:
+        validate_change("heating_start_temp", 12, pb)
+    assert str(e.value) == ("heating_start_temp 12°C must be below heating_stop_temp (12°C); "
+                            "change heating_stop_temp first")
+    with pytest.raises(SettingError):
+        validate_change("heating_stop_temp", 10, pb)
