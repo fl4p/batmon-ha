@@ -1,4 +1,4 @@
-## [unreleased]
+## [2.39] - 2026-12-22
 
 * Bundled aiobmsble updated 0.27.0 → 0.33.0: new types `allpowers`, `c4s`, `daren`, `dometic`, `ejpro`, `epoch_pro`, `pwrxtreme`, `rollsvb`, `saftkiste`, `sk`, `x123smart` and upstream fixes to existing drivers.
 * New `aiobmsble_auto_update`: fetch the newest aiobmsble release at every start; the bundled version stays in use offline or if the new one does not load.
