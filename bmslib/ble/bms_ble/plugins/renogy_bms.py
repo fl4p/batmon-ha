@@ -1,6 +1,6 @@
 """aiobmsble renogy driver with the model-dependent current scale and the 5107 warnings.
 
-The pinned aiobmsble (0.27.0, unchanged in 0.33.0) always reads the current register in 0.01 A and builds the problem
+The pinned aiobmsble (0.33.0) always reads the current register in 0.01 A and builds the problem
 code from 5100-5106 only. The Renogy app (1.10.85, doc/dev/RENOGY_PROTOCOL.md) reads 0.1 A on the models in
 CURRENT_DECI_AMP_MODELS, among them the RBT12100LFP-BT and RBT12200LFP-BT, and shows the 5107 bits as warnings
 (cell/pack undervoltage, charge/discharge temperature). Both are fixed here after the upstream update: the alarm read

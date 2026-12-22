@@ -3,7 +3,7 @@
 The first byte of every lipower request and reply is a device ID; the driver
 tries each known ID until one answers. ECTIVE AccuBox 120S (BM X) answers to
 0xBA (patman15/aiobmsble#308, on upstream main after 0.33.0), the BM X of
-patman15/BMS_BLE-HA#799 to 0x38 (aiobmsble 0.28.0). Batmon pins 0.27.0.
+patman15/BMS_BLE-HA#799 to 0x38 (aiobmsble 0.28.0). Batmon pins 0.33.0.
 
 Delete this plugin once the pinned aiobmsble lists both IDs;
 test_lipower_plugin.py fails then to say so.

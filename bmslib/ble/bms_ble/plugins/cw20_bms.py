@@ -12,7 +12,10 @@ from bleak.uuids import normalize_uuid_str
 class BMS(BaseBMS):
     """ATORCH CW20 Smart Shunt class implementation."""
 
-    INFO: BMSInfo ={"default_manufacturer": "ATORCH", "default_model": "CW20 DC Meter"}
+    # aiobmsble 0.30 renamed the keys BaseBMS.__init__ asserts on
+    # (default_manufacturer -> manufacturer); carry both spellings.
+    INFO: BMSInfo = {"manufacturer": "ATORCH", "model": "CW20 DC Meter",
+                     "default_manufacturer": "ATORCH", "default_model": "CW20 DC Meter"}
 
     HEAD: Final[bytes] = bytes([0xFF, 0x55])  # frame header
     # фактична довжина кадру може різнитись; візьмемо мінімум,

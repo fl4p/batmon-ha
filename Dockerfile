@@ -51,12 +51,18 @@ RUN venv/bin/pip3 install influxdb || true
 # aiobmsble declares bleak>=3.0.2, but requirements.txt pins bleak==2.0.0 for
 # #275. A plain install silently upgraded bleak to 3.0.2 (#383), so install it
 # pinned and with --no-deps to keep the pin. aiobmsble imports no bleak-3-only
-# API (re-verified for 0.27.0: every aiobmsble.bms module imports under bleak
+# API (re-verified for 0.33.0: every aiobmsble.bms module imports under bleak
 # 2.0.0); its other runtime dep, bleak-retry-connector, is in requirements.txt.
+# 0.33.0 declares bleak-retry-connector>=4.6.3, which needs bleak 3; it imports
+# the same four names as before, and 4.6.1 (the newest for bleak 2) has them.
+# `python -m bmslib.aiobmsble_check` is the test for a new pin.
 # Pin bump 0.25.0 -> 0.27.0 (#400) is API-breaking on batmon's side: 0.26
 # replaced the BaseBMS `keep_alive=`/`secret=` kwargs with `config=BMSConfig(...)`
 # -- see _bms_config_kwargs() in bmslib/models/BLE_BMS_wrap.py before changing it.
-RUN venv/bin/pip3 install --no-deps 'aiobmsble==0.27.0' || true
+# 0.30 renamed the INFO keys BaseBMS.__init__ asserts on (default_manufacturer ->
+# manufacturer), which batmon's own plugins (bmslib/ble/bms_ble/plugins) must carry.
+# `aiobmsble_auto_update` (addon_main.sh) can put a newer release in front at start.
+RUN venv/bin/pip3 install --no-deps 'aiobmsble==0.33.0' || true
 # bumble-bleak: bleak-compatible BLE stack without BlueZ/D-Bus. Installed only in
 # the main `venv` (NOT venv_bleak_pairing, which keeps forked bleak for PSK
 # pairing). Activation is opt-in at runtime: addon_main.sh prepends the shadow
@@ -88,7 +94,7 @@ RUN python3 -m venv venv_esphome \
  && venv_esphome/bin/pip3 install 'bleak==3.0.2' 'habluetooth==6.26.11' 'bleak-esphome==4.1.0' \
     'aioesphomeapi==46.3.0' 'bleak-retry-connector==4.7.0' \
  && venv_esphome/bin/pip3 install influxdb \
- && venv_esphome/bin/pip3 install --no-deps 'aiobmsble==0.27.0' \
+ && venv_esphome/bin/pip3 install --no-deps 'aiobmsble==0.33.0' \
  || true
 # Pinned as one set (#401). The former `bluetooth-data-tools<1.29` pin (only
 # x86_64 wheels at the time) silently held habluetooth at 6.1.0 / bleak-esphome

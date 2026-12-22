@@ -1,6 +1,6 @@
 """aiobmsble seplos (V3) driver with a problem mask that keeps every alarm and protection.
 
-The pinned aiobmsble (0.27.0) masks the system alarm coils (EIC, 0x2200..0x224F, bytes 1-9) with
+The pinned aiobmsble (0.33.0) masks the system alarm coils (EIC, 0x2200..0x224F, bytes 1-9) with
 0xFFFF00FF00FF0000FF, which also drops these alarms and protections (labels from the vendor app, Octopus BMS 1.0.0,
 doc/dev/SEPLOS_PROTOCOL.md):
   byte 3: environment and power-board temperature alarms/protections (0x2218-0x221D)

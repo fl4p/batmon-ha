@@ -152,6 +152,8 @@ Add an entry under `devices` for each BMS. The add-on reads all of them.
 * `ble_request_timeout`: seconds an `aiobmsble` device (`felicity`, `daly_ble`, any tag from
   [Supported BLE Devices](#supported-ble-devices)) gets to answer, default 5. Raise it (e.g. `12`) if a device times
   out in `_await_msg`. Applies to all such devices; a silent device can take up to twice this value to give up.
+* `aiobmsble_auto_update`: download the newest `aiobmsble` at every start (add-on and Docker image), default off.
+  Enable it for a device the bundled version does not support yet.
 * `invert_current`: flip the current sign. Normally discharge is positive.
 * `expire_values_after`: seconds after which a sensor shows "Unavailable".
 * `watchdog`: exit on too many errors. Enable the HA watchdog so the add-on restarts.

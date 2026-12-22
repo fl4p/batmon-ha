@@ -285,6 +285,13 @@ configuration:
       de la biblioteca) tiene para responder. Por defecto 5. Auméntelo (p. ej.
       12) si un dispositivo agota el tiempo. Se aplica a todos esos
       dispositivos.
+  aiobmsble_auto_update:
+    name: Actualizar aiobmsble al iniciar
+    description: >-
+      Descarga la versión más reciente de aiobmsble en cada inicio. Por
+      defecto desactivado. Actívelo para un dispositivo que la versión
+      incluida aún no admite. Sin red, o si la versión nueva no carga, se usa
+      la incluida.
   reconnect_interval_minutes:
     name: Intervalo de reconexión (min)
     description: >-

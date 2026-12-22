@@ -261,6 +261,12 @@ configuration:
       Seconds an aiobmsble device (felicity, daly_ble and other library types)
       gets to answer one request. Default 5. Raise it (e.g. 12) if a device
       times out. Applies to all such devices.
+  aiobmsble_auto_update:
+    name: Update aiobmsble at start
+    description: >-
+      Download the newest aiobmsble release at every start. Default off.
+      Enable it for a device the bundled version does not support yet. Offline,
+      or if the new version does not load, the bundled one is used.
   reconnect_interval_minutes:
     name: Reconnect interval (min)
     description: >-

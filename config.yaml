@@ -147,6 +147,11 @@ schema:
   # Necessarily global: aiobmsble holds it on the class (#415).
   ble_request_timeout: "float(0.5,120)?"
 
+  # Fetch the newest aiobmsble release at every start and use it if
+  # bmslib/aiobmsble_check.py passes; otherwise (and offline) the bundled one
+  # runs. See aiobmsble_update() in addon_main.sh.
+  aiobmsble_auto_update: "bool?"
+
   bt_power_cycle: "bool?"
 
   # Last-resort recovery: power-cycle the controller when reconnecting one BMS

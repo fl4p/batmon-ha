@@ -274,6 +274,13 @@ configuration:
       Sekunden, die ein aiobmsble-Gerät (felicity, daly_ble und andere
       Bibliothekstypen) für eine Antwort bekommt. Standard 5. Erhöhen (z. B.
       12), wenn ein Gerät in Timeouts läuft. Gilt für alle solchen Geräte.
+  aiobmsble_auto_update:
+    name: aiobmsble beim Start aktualisieren
+    description: >-
+      Lädt bei jedem Start die neueste aiobmsble-Version. Standard aus.
+      Einschalten für ein Gerät, das die mitgelieferte Version noch nicht
+      unterstützt. Ohne Netz, oder wenn die neue Version nicht lädt, läuft die
+      mitgelieferte.
   reconnect_interval_minutes:
     name: Neuverbindungsintervall (min)
     description: >-

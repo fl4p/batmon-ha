@@ -28,8 +28,9 @@ _has_bashio() { command -v bashio::config >/dev/null 2>&1; }
 
 # Read a top-level string option from options.json, using the same lookup order
 # as the python side (load_user_config in bmslib/store.py, _early_select_ble_stack
-# in main.py). A missing file, a missing key, null, and non-string values all
-# yield "" so callers can fall through to their default.
+# in main.py). A bool reads as "true"/"false", the way bashio prints it. A missing
+# file, a missing key, null, and other non-string values all yield "" so callers
+# can fall through to their default.
 _cfg_json() {
   "$_CFG_PY" -c '
 import json, sys
@@ -38,6 +39,8 @@ for path in ("/data/options.json", "options.json"):
         value = json.load(open(path)).get(sys.argv[1])
     except Exception:
         continue
+    if isinstance(value, bool):
+        value = str(value).lower()
     print(value if isinstance(value, str) else "")
     break
 ' "$1" 2>/dev/null
@@ -123,6 +126,51 @@ if [ "$BLE_STACK" = "bleak" ]; then
   fi
 fi
 
+# aiobmsble_auto_update: fetch the newest aiobmsble release from the package
+# index on every start. It goes into a directory of its own that is put in front
+# on PYTHONPATH -- the bundled copy in the venv is never modified, so "no
+# network", "nothing newer" and "does not work with this batmon" all end the
+# same way: the add-on runs on the bundled version. The directory is rebuilt on
+# every start and not used with the option off.
+# --no-deps for the same reason as in the Dockerfile (bleak must not move).
+# Written for errexit + nounset (bashio) and for plain sh alike.
+AIOBMSBLE_DIR=/tmp/aiobmsble_update
+AIOBMSBLE_PYTHONPATH=""
+aiobmsble_update() {
+  rm -rf "$AIOBMSBLE_DIR"
+  _bundled="$("$PYBIN" -c 'from importlib.metadata import version; print(version("aiobmsble"))' 2>/dev/null)" || _bundled=""
+  # hard limits on top of pip's per-socket timeout: neither a stalled index nor
+  # a release that hangs on import may keep the add-on from starting
+  _limit=""
+  if command -v timeout >/dev/null 2>&1; then _limit="timeout 180"; fi
+  # ">=": never replace the bundled release with an older one. No bundled copy
+  # (its image build step is best-effort): take whatever is newest.
+  if ! $_limit "$PYBIN" -m pip install --quiet --no-deps --disable-pip-version-check \
+         --root-user-action=ignore --retries 1 --timeout 15 \
+         --target "$AIOBMSBLE_DIR" "aiobmsble${_bundled:+>=$_bundled}"; then
+    rm -rf "$AIOBMSBLE_DIR"
+    warn "aiobmsble_auto_update: download failed, using the bundled aiobmsble ${_bundled:-(none)}"
+    return 0
+  fi
+  # bmslib/aiobmsble_check.py: prints the version, non-zero unless batmon can use
+  # it. Same PYTHONPATH as main.py gets below: under bumble/bluek the new release
+  # has to load against their bleak_retry_connector shim (#385, #407).
+  _new="$(PYTHONPATH="$AIOBMSBLE_DIR${SHADOW_PYTHONPATH:+:$SHADOW_PYTHONPATH}" $_limit "$PYBIN" -m bmslib.aiobmsble_check)" || _new=""
+  if [ -z "$_new" ]; then
+    rm -rf "$AIOBMSBLE_DIR"
+    warn "aiobmsble_auto_update: the newest aiobmsble does not work with this batmon (see above), using the bundled ${_bundled:-(none)}"
+  elif [ "$_new" = "$_bundled" ]; then
+    rm -rf "$AIOBMSBLE_DIR"
+    log "aiobmsble $_bundled is the newest release"
+  else
+    AIOBMSBLE_PYTHONPATH="$AIOBMSBLE_DIR"
+    log "aiobmsble updated: ${_bundled:-(none)} -> $_new (aiobmsble_auto_update)"
+  fi
+}
+if [ "$(cfg 'aiobmsble_auto_update')" = "true" ]; then
+  aiobmsble_update
+fi
+
 # Export only what we actually have. main.py ignores empty MQTT_* anyway, but
 # assigning them here would overwrite a standalone user's `-e MQTT_HOST=...`.
 #
@@ -133,7 +181,11 @@ if [ -n "${MQTT_HOST:-}" ];     then export MQTT_HOST;     fi
 if [ -n "${MQTT_PORT:-}" ];     then export MQTT_PORT;     fi
 if [ -n "${MQTT_USER:-}" ];     then export MQTT_USER;     fi
 if [ -n "${MQTT_PASSWORD:-}" ]; then export MQTT_PASSWORD; fi
-if [ -n "$SHADOW_PYTHONPATH" ]; then export PYTHONPATH="$SHADOW_PYTHONPATH"; fi
+# The two entries do not overlap: the shadow dir carries bleak and
+# bleak_retry_connector, the update dir only aiobmsble.
+_PP="$SHADOW_PYTHONPATH"
+if [ -n "$AIOBMSBLE_PYTHONPATH" ]; then _PP="$AIOBMSBLE_PYTHONPATH${_PP:+:$_PP}"; fi
+if [ -n "$_PP" ]; then export PYTHONPATH="$_PP"; fi
 
 # exec: let SIGTERM from `docker stop` reach python instead of the shell.
 exec "$PYBIN" main.py
