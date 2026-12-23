@@ -90,7 +90,7 @@ check, so a span runs from the furthest point the count reached past one limit (
 charge after a 100 %) to the furthest point past the next
 (`bmslib/estimators/soc_count.py`). The attribute `capacity_source` says which.
 
-- Unknown until the first such point, and 7 days after the last one: the replay above measured
+- Unknown until the first such point, and 30 days after the last one: the replay above measured
   a count drifting 10–16 pp a day near empty.
 - Link gaps up to 2 minutes are bridged linearly. Up to 30 minutes the BMS's own charge counter
   bridges them if its step matches the currents on either side of the gap (a resync or a set SOC

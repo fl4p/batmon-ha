@@ -21,7 +21,7 @@ BRIDGE_MAX_S = 30 * 60.0
 # BRIDGE_TOL_C x capacity of current (a rest has no current to scale with) and 0.5 Ah
 BRIDGE_TOL_REL = 0.5
 BRIDGE_TOL_C = 0.02
-SOC_COUNT_MAX_AGE_S = 7 * 86400.0
+SOC_COUNT_MAX_AGE_S = 30 * 86400.0
 # Usable capacity: the Ah counted, unbroken, between a charge limit (100 %) and a
 # discharge limit (0 %), either way round: what the pack delivers from its highest
 # cell full to its lowest empty. Median of the last USABLE_N spans; a span outside
