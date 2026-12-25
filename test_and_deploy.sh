@@ -79,7 +79,11 @@ step "3/4 rebuild & restart local_${SLUG} (slow on Pi: pip installs run inside t
 # `ha apps rebuild` refuses with "Version changed, use Update instead" when
 # config.yaml's version differs from the installed one, so try update first
 # and fall back to rebuild for same-version source changes.
-rsh "$HOST" "sudo ha apps stop local_${SLUG} || true; { sudo ha apps update local_${SLUG} || sudo ha apps rebuild local_${SLUG}; } && sudo ha apps start local_${SLUG}"
+# `ha store reload` first: without it the Supervisor does not see the new
+# config.yaml, update says "No update available", and the rebuild that follows
+# runs the new code under the old version and option schema (new options are
+# dropped on save).
+rsh "$HOST" "sudo ha apps stop local_${SLUG} || true; sudo ha store reload || echo 'ha store reload failed: the Supervisor may keep the old version and option schema' >&2; { sudo ha apps update local_${SLUG} || sudo ha apps rebuild local_${SLUG}; } && sudo ha apps start local_${SLUG}"
 
 step "4/4 verify — tailing ${CONTAINER} up to ${SAMPLE_WAIT}s for a successful BMS sample"
 # Success marker: `<name>: BmsSampl(...)` — emitted in bmslib/sampling.py whenever
