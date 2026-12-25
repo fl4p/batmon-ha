@@ -66,7 +66,7 @@ class LitimeBt(BtBms):
             soc=float(soc_raw) if 0 <= soc_raw <= 100 else soc_raw,
             num_cycles=int.from_bytes(buf[96:100], byteorder='little'),
             temperatures= [cels_temperature],
-            mos_temperature = int.from_bytes(buf[54:56], byteorder='little'),
+            mos_temperature = int.from_bytes(buf[54:56], byteorder='little',signed=True),
             total_charge_throughput = int.from_bytes(buf[100:104], byteorder='little'),
             switches= None
         )

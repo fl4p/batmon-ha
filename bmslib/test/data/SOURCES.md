@@ -203,6 +203,7 @@ The 2020 captures pin the current sign: the remaining charge rises from poll to 
 |---|---|---|
 | `REDODO_8S` | harvested | [`patman15/aiobmsble` — `tests/bms/test_redodo_bms.py`](https://github.com/patman15/aiobmsble/blob/main/tests/bms/test_redodo_bms.py) `MockRedodoBleakClient._RESP`. 105-byte status frame (length byte 101) for an 8S Redodo pack. The LiTime, Redodo, and several other Chinese 12V/24V LFP shunt brands share this exact protocol. Apache-2.0. |
 | `OVERFULL_COUNTER`, `GARBLED_SOC` | synthesized | `REDODO_8S` with bytes 62:66 (counters) and 90:92 (SoC) patched to the values from [#428](https://github.com/fl4p/batmon-ha/issues/428) — remaining charge 263.25 Ah over a 241.5 Ah capacity while the BMS SoC says 99 % — and to a garbled SoC field (65535). The trailing checksum byte is the untouched REDODO value, so it does not match the patched payload; `litime.py` validates no checksum. |
+| `BELOW_ZERO` | synthesized | `REDODO_8S` with bytes 52:56 (cell and MOSFET temperature, s16) patched to -3 °C and -5 °C. Checksum byte untouched, as above. |
 
 Protocol cross-references:
 [`calledit/LiTime_BMS_bluetooth`](https://github.com/calledit/LiTime_BMS_bluetooth)

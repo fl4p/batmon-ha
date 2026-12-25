@@ -87,4 +87,13 @@ GARBLED_SOC = dict(
 )
 
 
-ALL = [REDODO_8S, OVERFULL_COUNTER, GARBLED_SOC]
+# REDODO_8S with both temperature fields (52:56) patched below zero: they are
+# signed 16-bit values.
+BELOW_ZERO = dict(
+    name="litime_below_zero",
+    raw=REDODO_8S["raw"][:52] + bytearray(b"\xfd\xff\xfb\xff") + REDODO_8S["raw"][56:],
+    expected=dict(REDODO_8S["expected"], temperatures=[-3], mos_temperature=-5),
+)
+
+
+ALL = [REDODO_8S, OVERFULL_COUNTER, GARBLED_SOC, BELOW_ZERO]
