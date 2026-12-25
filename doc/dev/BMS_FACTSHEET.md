@@ -376,7 +376,7 @@ negates it for Victron's charge-positive convention). Capacity 0 means not confi
 
 **Wire protocol.** Single fixed 8-byte request `00 00 04 01 13 55 AA 17`; the BMS replies with one large notification frame (~100+ bytes). Batmon decodes fixed little-endian offsets — see code header for `LiTime_BMS_bluetooth` reverse-engineering.
 
-**Fields decoded by batmon.** `voltage` (`[12:16]` mV), `current` (`[48:52]` signed mA, inverted), `charge` (`[62:64]` × 0.01 Ah), `capacity` (`[64:66]`), `soc` (`[90:92]`), `num_cycles` (`[96:100]`), `total_charge_throughput` (`[100:104]`), `temperatures=[cell_temp]` (`[52:54]` s16), `mos_temperature` (`[54:56]`). Per-cell voltages via `fetch_voltages()` (16 cells × u16 mV).
+**Fields decoded by batmon.** `voltage` (`[12:16]` mV), `current` (`[48:52]` signed mA, inverted), `charge` (`[62:64]` × 0.01 Ah), `capacity` (`[64:66]`), `soc` (`[90:92]`), `num_cycles` (`[96:100]`), `total_charge_throughput` (`[100:104]`), `temperatures=[cell_temp]` (`[52:54]` s16), `mos_temperature` (`[54:56]` s16). Per-cell voltages via `fetch_voltages()` (16 cells × u16 mV).
 
 **Known on the wire but NOT decoded by batmon.** Charge / discharge MOSFET state bits (per `calledit/LiTime_BMS_bluetooth` the frame carries them as a status byte — batmon's `switches=None`), full alarm / protection bitfield, balancer / cell-imbalance flags, ambient & charge / discharge temperature probes beyond the single cell-temp slot (the response frame has multiple s16 NTC values per `chadj/litime-bluetooth-battery`), design vs aged capacity split (only one value is exposed as `capacity`), SOH (computable from charge counters but not surfaced), firmware version / serial number strings, production date.
 

@@ -1,3 +1,7 @@
+## [unreleased]
+
+* Fix (`litime`): the MOSFET temperature showed values like 65531 °C when it was below zero.
+
 ## [2.39] - 2026-12-22
 
 * Bundled aiobmsble updated 0.27.0 → 0.33.0: new types `allpowers`, `c4s`, `daren`, `dometic`, `ejpro`, `epoch_pro`, `pwrxtreme`, `rollsvb`, `saftkiste`, `sk`, `x123smart` and upstream fixes to existing drivers.
