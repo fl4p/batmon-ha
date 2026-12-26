@@ -35,12 +35,9 @@ class _FakeBaseBMS:
     notify_acquired = {"by": None}
     instances = []
 
-    def __init__(self, ble_device, config=None, keep_alive=False):
-        # aiobmsble < 0.26 took `keep_alive=`, >= 0.26 takes `config=BMSConfig(...)`.
-        # Accept both so this fake does not pin the test to one of them; the
-        # wrapper picks the right one (see test_bms_config_kwargs_match_installed).
+    def __init__(self, ble_device, *, config=None):
         self.ble_device = ble_device
-        self._keep_alive = config.keep_alive if config is not None else keep_alive
+        self._keep_alive = config.keep_alive
         self._connected = False
         self.disconnect_calls = []
 
@@ -59,7 +56,7 @@ class _FakeBaseBMS:
         self._connected = True
         self._client.is_connected = True
 
-    async def disconnect(self, reset=False):
+    async def disconnect(self, *, reset=False):
         self.disconnect_calls.append(reset)
         if _FakeBaseBMS.notify_acquired["by"] is self:
             _FakeBaseBMS.notify_acquired["by"] = None
@@ -138,19 +135,20 @@ def test_repeated_reconnects_never_wedge(monkeypatch):
     assert _FakeBaseBMS.notify_acquired["by"] is bms.ble_bms
 
 
-def test_bms_config_kwargs_match_installed():
-    """The wrapper must construct a BaseBMS the *installed* aiobmsble accepts.
-
-    aiobmsble 0.26 replaced the `keep_alive` / `secret` constructor arguments
-    with a single frozen `config: BMSConfig`. Passing the wrong one raises
-    TypeError on every connect, for every `_ble` device — and nothing else in
-    this suite instantiates a real BaseBMS subclass.
-    """
-    import inspect
-
+def test_wrapper_constructs_a_real_basebms(monkeypatch):
+    """The fake above accepts whatever the wrapper passes; this is the one test
+    that hands the wrapper's constructor call to a real BaseBMS subclass."""
     from aiobmsble.basebms import BaseBMS
-    from bmslib.models.BLE_BMS_wrap import _bms_config_kwargs
+    from aiobmsble.bms import dummy_bms
 
-    params = inspect.signature(BaseBMS.__init__).parameters
-    for kw in _bms_config_kwargs(keep_alive=True):
-        assert kw in params, f"BaseBMS.__init__ has no {kw!r} parameter: {list(params)}"
+    connects = []
+
+    async def _connect(self):
+        connects.append(self)
+
+    monkeypatch.setattr(BaseBMS, "_connect", _connect)
+    bms = _make_bms(monkeypatch)
+    bms._blebms_class = dummy_bms.BMS
+    asyncio.run(bms.connect())
+    assert connects == [bms.ble_bms]
+    assert isinstance(bms.ble_bms, dummy_bms.BMS) and bms.ble_bms._cfg.keep_alive is True

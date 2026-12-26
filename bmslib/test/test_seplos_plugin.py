@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from aiobmsble import BMSConfig
 from aiobmsble.bms import seplos_bms as upstream
 from bmslib.ble.bms_ble.plugins import seplos_bms
 from bmslib.models import get_bms_model_class
@@ -24,11 +25,11 @@ def test_type_seplos_loads_plugin():
 
 
 def test_plugin_still_needed():
-    """Fails once the pinned aiobmsble keeps these bits itself: then delete the plugin."""
+    """Fails once the pinned aiobmsble (1.0.0) keeps these bits itself: then delete the plugin."""
     assert upstream.BMS._PRB_MASK & seplos_bms.PRB_MASK != seplos_bms.PRB_MASK
 
 
-# coils the vendor app labels alarm or protection, hidden by aiobmsble 0.27.0's mask
+# coils the vendor app labels alarm or protection, hidden by aiobmsble 1.0.0's mask
 @pytest.mark.parametrize("coil", [0x2218, 0x2219, 0x221A, 0x221B, 0x221C, 0x221D, 0x2228, 0x222A, 0x222B,
                                   0x2243, 0x2244])
 def test_hidden_alarms_now_count(coil):
@@ -53,10 +54,13 @@ def test_update_replaces_the_problem_code(monkeypatch):
     async def upstream_update(self):
         return {"problem_code": 0}
 
-    monkeypatch.setattr(upstream.BMS, "_async_update", upstream_update)
-    bms = seplos_bms.BMS(SimpleNamespace(address="00:11:22:33:44:55", name="SP00"))
+    monkeypatch.setattr(upstream.BMS, "_update", upstream_update)
+    bms = seplos_bms.BMS(
+        ble_device=SimpleNamespace(address="00:11:22:33:44:55", name="SP00", details={}),
+        config=BMSConfig(keep_alive=True),
+    )
     bms._msg[upstream.BMS._EIC_LEN] = _eic([0x2228])
-    assert asyncio.run(bms._async_update())["problem_code"] == seplos_bms.problem_code(_eic([0x2228])) != 0
+    assert asyncio.run(bms._update())["problem_code"] == seplos_bms.problem_code(_eic([0x2228])) != 0
 
 
 def test_wrapper_publishes_every_packs_cells():

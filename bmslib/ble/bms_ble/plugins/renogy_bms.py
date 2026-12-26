@@ -1,14 +1,16 @@
-"""aiobmsble renogy driver with the model-dependent current scale and the 5107 warnings.
+"""aiobmsble renogy driver with the model-dependent current scale and the 5107 warning bits.
 
-The pinned aiobmsble (0.33.0) always reads the current register in 0.01 A and builds the problem
-code from 5100-5106 only. The Renogy app (1.10.85, doc/dev/RENOGY_PROTOCOL.md) reads 0.1 A on the models in
-CURRENT_DECI_AMP_MODELS, among them the RBT12100LFP-BT and RBT12200LFP-BT, and shows the 5107 bits as warnings
-(cell/pack undervoltage, charge/discharge temperature). Both are fixed here after the upstream update: the alarm read
-is upstream's last request, so self._msg still holds it.
+The pinned aiobmsble (1.0.0) always reads the current register in 0.01 A and decodes 5107 bits 1
+and 3 as alarms. The Renogy app (1.10.85, doc/dev/RENOGY_PROTOCOL.md) reads 0.1 A on the models
+in CURRENT_DECI_AMP_MODELS, among them the RBT12100LFP-BT and RBT12200LFP-BT, and only shows
+bits 0, 2, 4, 5, 6 and 7 as warnings. The alarm read is upstream's last request, so self._msg
+still holds it here.
 
 renogy_pro (address 0xFF, 0.1 A) is a separate aiobmsble module and not affected.
 Delete this plugin once the pinned aiobmsble does both; test_renogy.py fails then to say so.
 """
+
+from typing import override
 
 from aiobmsble import BMSSample
 from aiobmsble.bms.renogy_bms import BMS as _RenogyBMS
@@ -24,9 +26,12 @@ _ALARM_FRAME_LEN = 3 + 16 + 2  # 0x13EC x 8 registers: header, data, CRC
 class BMS(_RenogyBMS):
     """renogy with the app's current scale and warning bits."""
 
-    _model: str | None = None
-    _divider: int | None = None
-    _model_reads: int = 0
+    @override
+    def _init_state(self) -> None:
+        super()._init_state()
+        self._model: str | None = None
+        self._divider: int | None = None
+        self._model_reads: int = 0
 
     async def _read_model(self) -> str | None:
         """The model, or None if the request failed or the reply is not a model (alarm and model replies share
@@ -38,8 +43,9 @@ class BMS(_RenogyBMS):
             return None
         return model_name(self._msg[3:19]) if len(self._msg) == _ALARM_FRAME_LEN else None
 
-    async def _async_update(self) -> BMSSample:
-        data = await super()._async_update()
+    @override
+    async def _update(self) -> BMSSample:
+        data = await super()._update()
         alarm = self._msg
         if len(alarm) == _ALARM_FRAME_LEN:
             data["problem_code"] = problem_code_5100_5107(alarm[3:19])

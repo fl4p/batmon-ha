@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from aiobmsble import BMSConfig
 from aiobmsble.bms import tdt_bms
 from bmslib.ble.bms_ble.plugins import tdt_nocrc_bms
 
@@ -33,13 +34,13 @@ def _broken_crc(frame: bytearray) -> bytearray:
 
 
 def _dev():
-    return SimpleNamespace(address="00:11:22:33:44:55", name="TDT_BLE")
+    return SimpleNamespace(address="00:11:22:33:44:55", name="TDT_BLE", details={})
 
 
 def test_vanilla_tdt_drops_broken_crc():
     """Contrast: upstream tdt_bms silently discards the same frame."""
-    bms = tdt_bms.BMS(_dev())
-    # _async_update sets this before every request; without it the frame is
+    bms = tdt_bms.BMS(ble_device=_dev(), config=BMSConfig(keep_alive=True))
+    # _update sets this before every request; without it the frame is
     # rejected as an unexpected reply and the CRC check is never reached.
     bms._valid_reply = 0x8C
     bms._notification_handler(None, _broken_crc(FRAME_8C))
@@ -47,7 +48,7 @@ def test_vanilla_tdt_drops_broken_crc():
 
 
 def test_nocrc_accepts_broken_crc():
-    bms = tdt_nocrc_bms.BMS(_dev())
+    bms = tdt_nocrc_bms.BMS(ble_device=_dev(), config=BMSConfig(keep_alive=True))
     bms._valid_reply = 0x8C
     bms._notification_handler(None, _broken_crc(FRAME_8C))
     assert 0x8C in bms._msg
@@ -55,22 +56,22 @@ def test_nocrc_accepts_broken_crc():
 
 def test_nocrc_full_update_decodes():
     """Broken-CRC 0x8C/0x8D frames must decode to the known reference values."""
-    bms = tdt_nocrc_bms.BMS(_dev())
+    bms = tdt_nocrc_bms.BMS(ble_device=_dev(), config=BMSConfig(keep_alive=True))
     frames = {0x8C: _broken_crc(FRAME_8C), 0x8D: _broken_crc(FRAME_8D)}
 
-    async def fake_await_msg(data, char=None, wait_for_notify=True, max_size=0):
+    async def fake_await_msg(data, char=None, *, await_notify=True, max_size=0):
         bms._notification_handler(None, frames[data[5]])
 
     bms._await_msg = fake_await_msg
-    sample = asyncio.run(bms._async_update())
+    sample = asyncio.run(bms._update())
 
     assert sample["cell_count"] == 4
     assert sample["voltage"] == pytest.approx(13.18)
     assert sample["battery_level"] == 55
     assert sample["cycles"] == 8
     assert sample["cell_voltages"] == pytest.approx([3.297, 3.295, 3.297, 3.292])
-    assert sample["chrg_mosfet"] is True
-    assert sample["dischrg_mosfet"] is True
+    assert sample["charge_mosfet"] is True
+    assert sample["discharge_mosfet"] is True
 
 
 def test_type_resolution():

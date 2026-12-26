@@ -74,7 +74,7 @@ def get_bms_model_class(name: str):
         if name.endswith('_aiobmsble'):  # map all `_aiobmsble` to `aiobmsble`
             name = name[:-len('_aiobmsble')]
         type_ = name + '_bms'
-        # a plugin of the same name overrides the aiobmsble driver (lipower, #407)
+        # a plugin of the same name overrides the aiobmsble driver (seplos, renogy)
         try:
             mod = importlib.import_module(f'bmslib.ble.bms_ble.plugins.{type_}')
         except ModuleNotFoundError as e:

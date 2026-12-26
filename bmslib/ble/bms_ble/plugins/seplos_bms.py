@@ -1,6 +1,6 @@
 """aiobmsble seplos (V3) driver with a problem mask that keeps every alarm and protection.
 
-The pinned aiobmsble (0.33.0) masks the system alarm coils (EIC, 0x2200..0x224F, bytes 1-9) with
+The pinned aiobmsble (1.0.0) masks the system alarm coils (EIC, 0x2200..0x224F, bytes 1-9) with
 0xFFFF00FF00FF0000FF, which also drops these alarms and protections (labels from the vendor app, Octopus BMS 1.0.0,
 doc/dev/SEPLOS_PROTOCOL.md):
   byte 3: environment and power-board temperature alarms/protections (0x2218-0x221D)
@@ -14,7 +14,7 @@ EIC reply after the upstream update. Delete this plugin once the pinned aiobmsbl
 test_seplos_plugin.py fails then to say so.
 """
 
-from typing import Final
+from typing import Final, override
 
 from aiobmsble import BMSSample
 from aiobmsble.bms.seplos_bms import BMS as _SeplosBMS
@@ -32,8 +32,9 @@ def problem_code(eic_frame: bytes) -> int:
 class BMS(_SeplosBMS):
     """seplos with the wider problem mask."""
 
-    async def _async_update(self) -> BMSSample:
-        data = await super()._async_update()
+    @override
+    async def _update(self) -> BMSSample:
+        data = await super()._update()
         eic = self._msg.get(_EIC_KEY)
         if eic is not None:
             data["problem_code"] = problem_code(eic)

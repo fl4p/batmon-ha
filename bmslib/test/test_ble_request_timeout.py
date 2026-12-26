@@ -1,6 +1,6 @@
 """Tests for `ble_request_timeout` (#415).
 
-aiobmsble gives a poll `BaseBMS.TIMEOUT` split over `MAX_RETRY` attempts with
+aiobmsble gives a poll `BaseBMS._TIMEOUT` split over `MAX_RETRY` attempts with
 doubling waits, and `_await_msg()` reads those off the *class*. A pack slower
 than the first wait (the Felicity master in #415, when the adapter is busy with
 its siblings) therefore has no per-device knob — the option is global because
@@ -18,14 +18,14 @@ def _restore_class_constants():
     """This knob mutates a library class, so put it back or every later test in
     the process silently runs with a different timeout."""
     from aiobmsble.basebms import BaseBMS
-    saved = (BaseBMS.TIMEOUT, BaseBMS._RETRY_TIMEOUT)
+    saved = (BaseBMS._TIMEOUT, BaseBMS._RETRY_TIMEOUT)
     yield
-    BaseBMS.TIMEOUT, BaseBMS._RETRY_TIMEOUT = saved
+    BaseBMS._TIMEOUT, BaseBMS._RETRY_TIMEOUT = saved
 
 
 def _class_state():
     from aiobmsble.basebms import BaseBMS
-    return BaseBMS.TIMEOUT, BaseBMS._RETRY_TIMEOUT
+    return BaseBMS._TIMEOUT, BaseBMS._RETRY_TIMEOUT
 
 
 def test_it_lands_where_await_msg_reads_it():
@@ -35,13 +35,13 @@ def test_it_lands_where_await_msg_reads_it():
     assert eff is not None
 
     # _await_msg() waits _RETRY_TIMEOUT * min(2**attempt, _MAX_TIMEOUT_FACTOR),
-    # so the derived value is the one that matters -- setting TIMEOUT alone
+    # so the derived value is the one that matters -- setting _TIMEOUT alone
     # would change nothing at all
-    assert BaseBMS.TIMEOUT == 12
-    assert BaseBMS._RETRY_TIMEOUT == pytest.approx(12 / (2 ** BaseBMS.MAX_RETRY - 1))
+    assert BaseBMS._TIMEOUT == 12
+    assert BaseBMS._RETRY_TIMEOUT == pytest.approx(12 / (2 ** BaseBMS._MAX_RETRY - 1))
 
     waits = [BaseBMS._RETRY_TIMEOUT * min(2 ** a, BaseBMS._MAX_TIMEOUT_FACTOR)
-             for a in range(BaseBMS.MAX_RETRY)]
+             for a in range(BaseBMS._MAX_RETRY)]
     assert eff['waits'] == pytest.approx(waits)
     assert eff['total'] == pytest.approx(12)  # the whole budget, as advertised
     assert waits[0] > 0.71 * 2, "a longer budget must lengthen the FIRST wait, not only the last"
@@ -51,8 +51,8 @@ def test_the_default_is_what_the_library_ships():
     """Guards the arithmetic against a library change: 5 s over three attempts."""
     from aiobmsble.basebms import BaseBMS
 
-    assert BaseBMS.MAX_RETRY == 3
-    assert BaseBMS.TIMEOUT == pytest.approx(5.0)
+    assert BaseBMS._MAX_RETRY == 3
+    assert BaseBMS._TIMEOUT == pytest.approx(5.0)
     assert BaseBMS._RETRY_TIMEOUT == pytest.approx(0.714, abs=1e-3)
 
 

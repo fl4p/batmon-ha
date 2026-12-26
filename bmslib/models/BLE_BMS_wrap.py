@@ -21,38 +21,52 @@ PSK_MAX_ATTEMPTS = 3
 def split_temperatures(sample: dict) -> Tuple[list, float]:
     """(temperatures, mos_temperature) from an aiobmsble sample (#417).
 
-    `temperature` is only the mean of `temp_values`; publish every probe the
-    way the native drivers do: the first MOSFET probe as mos_temperature, all
-    others in BMS order. Since 0.27 each value is a TempSensor (float() gives
-    the value, .type the source); older releases give plain numbers.
+    Publish every probe the way the native drivers do: the first MOSFET probe
+    as mos_temperature, all others in BMS order. Each value is a TempSensor
+    (float() gives the value, .kind the source).
     """
     temps, mos = [], math.nan
-    for t in sample.get('temp_values') or []:
-        kind = getattr(getattr(t, 'type', None), 'name', None)
+    for t in sample.get('temperatures') or []:
+        kind = getattr(getattr(t, 'kind', None), 'name', None)
         if kind == 'MOSFET' and math.isnan(mos):
             mos = float(t)
         else:
             temps.append(float(t))
-    if not temps and math.isnan(mos) and sample.get('temperature') is not None:
-        temps = [sample['temperature']]
     return temps, mos
 
 
-def _bms_config_kwargs(*, keep_alive: bool) -> dict:
-    """Constructor kwargs for a BaseBMS, across the aiobmsble 0.26 API break.
+def join_packs(sample: dict) -> None:
+    """Give a pack-based sample top-level `cell_voltages` and `temperatures`.
 
-    Up to 0.25 the connection settings were plain keyword arguments
-    (``keep_alive=``, ``secret=``); 0.26 folded them into a frozen
-    ``BMSConfig`` dataclass passed as ``config=``. Passing the old kwarg to a
-    new BaseBMS raises TypeError, and passing the new one to an old BaseBMS
-    does too, so pick by what the installed package exports. venv_esphome may
-    resolve a different aiobmsble than the pinned one in the main venv.
+    Multi-pack drivers (seplos, pace, dometic, epoch_pro) report cells and
+    probes per entry of `packs` only; aiobmsble sums and averages the scalar
+    values up to the top level but not these two lists. Batmon has no pack
+    level, so every pack's cells and probes are published in pack order.
     """
-    try:
-        from aiobmsble import BMSConfig
-    except ImportError:
-        return dict(keep_alive=keep_alive)
-    return dict(config=BMSConfig(keep_alive=keep_alive))
+    for key in ('cell_voltages', 'temperatures'):
+        if not sample.get(key):
+            joined = [v for pack in sample.get('packs') or [] for v in pack.get(key) or []]
+            if joined:
+                sample[key] = joined
+
+
+def native_error(e: Exception) -> Exception:
+    """The exception batmon's error handling should see for an aiobmsble error.
+
+    update() and device_info() raise only BMSError subclasses. Those derive
+    from TimeoutError / ConnectionError / ValueError, which sampling already
+    sorts, but two things get lost: a BleakError (sampling and bt.py tell
+    BleakCharacteristicNotFoundError, "Notify acquired" and friends apart) is
+    in `__cause__` only, and a parse error carries no text at all.
+    """
+    import bleak.exc
+    from aiobmsble.exceptions import BMSDataError
+    cause = e.__cause__
+    if isinstance(cause, bleak.exc.BleakError):
+        return cause
+    if isinstance(e, BMSDataError) and cause is not None:
+        return ValueError('%s (%r)' % (e, cause))
+    return e
 
 
 #: bounds for `ble_request_timeout`. Below half a second no BMS could answer
@@ -64,8 +78,8 @@ REQUEST_TIMEOUT_RANGE = (0.5, 120.0)
 def apply_request_timeout(seconds) -> Optional[dict]:
     """Set how long aiobmsble waits for a BMS to answer one request.
 
-    aiobmsble gives a poll `BaseBMS.TIMEOUT` (5 s by default: BLEAK_TIMEOUT/4)
-    split over `MAX_RETRY` attempts with doubling waits -- 0.71 s, then 1.43 s,
+    aiobmsble gives a poll `BaseBMS._TIMEOUT` (5 s by default: BLEAK_TIMEOUT/4)
+    split over `_MAX_RETRY` attempts with doubling waits -- 0.71 s, then 1.43 s,
     then 2.86 s. A pack that is slower than the first wait relies on the
     retries, which re-send the command while it is still working on the
     previous one. The Felicity master in #415 times out this way when the
@@ -77,7 +91,7 @@ def apply_request_timeout(seconds) -> Optional[dict]:
     answers takes about twice this before raising.
 
     `_await_msg()` reads these off the CLASS (`BaseBMS._RETRY_TIMEOUT`,
-    `BaseBMS.MAX_RETRY`), not off the instance, so this knob is necessarily
+    `BaseBMS._MAX_RETRY`), not off the instance, so this knob is necessarily
     process-wide: it applies to every aiobmsble-backed device. That is why the
     option is global and not per-device -- a per-device value would be a lie.
 
@@ -98,13 +112,13 @@ def apply_request_timeout(seconds) -> Optional[dict]:
         return None
 
     from aiobmsble.basebms import BaseBMS
-    BaseBMS.TIMEOUT = timeout
-    # the derived value is what _await_msg() actually reads; setting TIMEOUT
+    BaseBMS._TIMEOUT = timeout
+    # the derived value is what _await_msg() actually reads; setting _TIMEOUT
     # alone would change nothing, since the class computed this once at import
-    BaseBMS._RETRY_TIMEOUT = timeout / (2 ** BaseBMS.MAX_RETRY - 1)
+    BaseBMS._RETRY_TIMEOUT = timeout / (2 ** BaseBMS._MAX_RETRY - 1)
     waits = [BaseBMS._RETRY_TIMEOUT * min(2 ** a, BaseBMS._MAX_TIMEOUT_FACTOR)
-             for a in range(BaseBMS.MAX_RETRY)]
-    return dict(timeout=timeout, attempts=BaseBMS.MAX_RETRY, waits=waits, total=sum(waits))
+             for a in range(BaseBMS._MAX_RETRY)]
+    return dict(timeout=timeout, attempts=BaseBMS._MAX_RETRY, waits=waits, total=sum(waits))
 
 
 class BLEDeviceResolver:
@@ -318,10 +332,11 @@ class BMS():
                                self.name, str(e) or type(e).__name__)
             self.ble_bms = None
 
+        from aiobmsble import BMSConfig
         from aiobmsble.basebms import BaseBMS
         self.ble_bms: BaseBMS = self._blebms_class(
             ble_device=ble_device,
-            **_bms_config_kwargs(keep_alive=bool(self._keep_alive)),
+            config=BMSConfig(keep_alive=bool(self._keep_alive)),
         )
 
         await self.ble_bms._connect()
@@ -351,7 +366,14 @@ class BMS():
             "(switch=%r, type=%s)" % (switch, self._type))
 
     async def fetch_device_info(self) -> DeviceInfo:
-        di = await self.ble_bms.device_info()
+        from aiobmsble import BMSError
+        err = None
+        try:
+            di = await self.ble_bms.device_info()
+        except BMSError as e:
+            err = native_error(e)
+        if err is not None:
+            raise err  # outside the handler: the BleakError must not chain back to its own wrapper
         return DeviceInfo(
             mnf=di.get("manufacturer"),
             model=di.get("model"),
@@ -363,7 +385,15 @@ class BMS():
 
     async def fetch(self) -> BmsSample:
 
-        sample: BMSSample = await self.ble_bms.async_update()
+        from aiobmsble import BMSError
+        err = None
+        try:
+            sample: BMSSample = await self.ble_bms.update()
+        except BMSError as e:
+            err = native_error(e)
+        if err is not None:
+            raise err  # outside the handler, see fetch_device_info()
+        join_packs(sample)
         self._last_sample = sample
         try:
             # aiobmsble BMSSample → batmon BmsSample mapping. Field semantics
@@ -372,7 +402,7 @@ class BMS():
             #   battery_health  [%]  SoH
             #   cycle_charge    [Ah] remaining charge in pack (NOT a capacity)
             #   design_capacity [Ah] nominal pack capacity
-            #   cycle_capacity  [Wh] energy throughput (UNIT MISMATCH — batmon's
+            #   cycle_energy    [Wh] energy throughput (UNIT MISMATCH — batmon's
             #                        total_charge_throughput is Ah; only some
             #                        plugins like cw20 misuse this key for Ah)
             # Sign convention: aiobmsble is positive=charging; batmon's BmsSample
@@ -382,12 +412,10 @@ class BMS():
             # no battery_level/current; nan defaults keep the sampling loop alive.
             current = sample.get('current', math.nan)
             power = sample.get('power', math.nan)
-            # aiobmsble exposes charge/discharge MOSFET states as sw_chrg_mosfet /
-            # sw_dischrg_mosfet (older releases used chrg_mosfet / dischrg_mosfet).
-            # Map either form into batmon's switches dict so HA discovery surfaces
-            # the charge/discharge entities (see issue #368).
-            chrg = sample.get('sw_chrg_mosfet', sample.get('chrg_mosfet'))
-            dischrg = sample.get('sw_dischrg_mosfet', sample.get('dischrg_mosfet'))
+            # Map the MOSFET states into batmon's switches dict so HA discovery
+            # surfaces the charge/discharge entities (see issue #368).
+            chrg = sample.get('charge_mosfet')
+            dischrg = sample.get('discharge_mosfet')
             switches = {}
             if chrg is not None:
                 switches['charge'] = bool(chrg)
@@ -395,7 +423,7 @@ class BMS():
                 switches['discharge'] = bool(dischrg)
             problem = sample.get('problem')
             problem_code = sample.get('problem_code')
-            # aiobmsble's BMSMode is an IntEnum (UNKNOWN/BULK/ABSORPTION/FLOAT);
+            # aiobmsble's BMSMode is an enum (UNKNOWN/BULK/ABSORPTION/FLOAT);
             # convert to the enum name string so MQTT consumers don't need the
             # enum class to be importable.
             mode = sample.get('battery_mode')
@@ -409,7 +437,7 @@ class BMS():
                 power=-power if not math.isnan(power) else math.nan,
                 charge=sample.get('cycle_charge', math.nan),
                 capacity=sample.get('design_capacity', math.nan),
-                total_charge_throughput=sample.get('cycle_capacity', math.nan),
+                total_charge_throughput=sample.get('cycle_energy', math.nan),
                 num_cycles=sample.get('cycles', math.nan),
                 balance_current=sample.get('balance_current', math.nan),
                 temperatures=temperatures,
@@ -430,9 +458,9 @@ class BMS():
         s = self._last_sample
         if s is None:
             return []
-        cv = s['cell_voltages']
-        # multi-pack drivers (seplos) join every pack's cells but set cell_count to one pack's
-        n = len(cv) if s.get('packs') else s['cell_count']
+        cv = s.get('cell_voltages') or []
+        # with packs, cell_count is one pack's while cv holds every pack's cells (join_packs)
+        n = len(cv) if s.get('packs') else min(len(cv), s.get('cell_count', len(cv)))
         v = [cv[i] * 1000 for i in range(n)]
         for i in range(len(v)):
             if v[i] == int(v[i]):

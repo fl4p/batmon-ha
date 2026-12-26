@@ -30,7 +30,7 @@ def test_cli_prints_only_the_version():
 
 
 def test_plugin_with_pre_0_30_info_keys_fails(monkeypatch):
-    """What 0.30 did to cw20: BaseBMS.__init__ asserts on renamed INFO keys."""
+    """What 0.30 did to cw20: BaseBMS.__init__ checks renamed INFO keys."""
     monkeypatch.setattr(cw20_bms.BMS, 'INFO', {'default_manufacturer': 'ATORCH',
                                                'default_model': 'CW20 DC Meter'})
     found = aiobmsble_check.problems()
@@ -78,6 +78,15 @@ def test_package_printing_on_import_keeps_stdout_clean(tmp_path):
                                                'b.BaseBMS.__init__ = init\n')
     r = _run(PYTHONPATH=str(tmp_path))
     assert (r.returncode, r.stdout) == (0, version('aiobmsble') + '\n') and 'noise' in r.stderr
+
+
+def test_renamed_sample_key_fails(monkeypatch):
+    """What 1.0 did: temp_values -> temperatures; the wrapper would read "no temperatures"."""
+    from aiobmsble import BMSSample
+    ann = dict(BMSSample.__annotations__)
+    ann['temp_values'] = ann.pop('temperatures')
+    monkeypatch.setattr(BMSSample, '__annotations__', ann)
+    assert any('temperatures' in p for p in aiobmsble_check.problems())
 
 
 @pytest.mark.parametrize('basebms', ['raise SystemExit(0)', 'raise RuntimeError("x")', 'import nope', ''])

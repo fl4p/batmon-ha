@@ -1,5 +1,6 @@
 ## [unreleased]
 
+* Bundled aiobmsble updated 0.33.0 → 1.0.0 (new API, needed for `aiobmsble_auto_update`): new types `aces`, `pwrboozt_bt`; `problem` also turns on for implausible readings such as a cell voltage out of range.
 * Fix (`litime`): the MOSFET temperature showed values like 65531 °C when it was below zero.
 * JK settings: `heating_start_temp` and `heating_stop_temp` accept -40…100 °C; a capture showed the BMS stores negative values as signed bytes (#444).
 

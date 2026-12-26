@@ -48,7 +48,7 @@ if [[ ! -f "$VENV/.stamp" || requirements.txt -nt "$VENV/.stamp" || Dockerfile -
   : "${AIOBMSBLE:?aiobmsble pin not found in Dockerfile}"
   rm -rf "$VENV"
   "${PYTHON:-python3.13}" -m venv "$VENV"
-  "$VENV/bin/pip" install -q -r requirements.txt pytest numpy influxdb requests
+  "$VENV/bin/pip" install -q -r requirements.txt pytest numpy influxdb requests crcmod-plus
   "$VENV/bin/pip" install -q --no-deps "$AIOBMSBLE"
   touch "$VENV/.stamp"
 fi

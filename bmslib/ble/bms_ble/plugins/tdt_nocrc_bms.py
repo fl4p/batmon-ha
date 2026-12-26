@@ -11,6 +11,7 @@ Use with `type: tdt_nocrc`.
 
 from typing import Callable, ClassVar, Literal
 
+from aiobmsble._boundedbytearr import BoundedByteArray
 from aiobmsble.bms.tdt_bms import BMS as _TdtBMS
 
 
@@ -21,7 +22,7 @@ class BMS(_TdtBMS):
 
     def _check_integrity(
         self,
-        data: bytes | bytearray,
+        data: bytes | bytearray | BoundedByteArray,
         integrity_func: Callable[[bytes | bytearray], int],
         dic_data_slice: slice,
         dic_expected: slice | int,
@@ -30,11 +31,8 @@ class BMS(_TdtBMS):
         """Accept frames even when the CRC mismatches; warn once per device address.
 
         BaseBMS._check_integrity is @final, so this override violates the type
-        contract. Python does not enforce @final at runtime, but if upstream
-        inlines the CRC check into _notification_handler or renames the method,
-        this override becomes a silent no-op and broken-CRC frames get dropped
-        again. test_nocrc_accepts_broken_crc guards against that — run it after
-        aiobmsble upgrades.
+        contract. test_nocrc_accepts_broken_crc fails if upstream stops calling or
+        renames the method.
         """
         if super()._check_integrity(data, integrity_func, dic_data_slice, dic_expected, byteorder):
             return True

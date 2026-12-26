@@ -166,7 +166,7 @@ def test_aiobmsble_connect_time_is_fixed_so_only_was_connected_counts():
 
 
 def test_a_new_client_object_is_a_new_link():
-    """aiobmsble reconnects inside async_update() with a new client; was_connected
+    """aiobmsble reconnects inside update() with a new client; was_connected
     is True at the next cycle and connect_time does not move."""
     link, c1, c2 = LinkStats('bms'), object(), object()
     assert link.observe(False, 100.0, 100.0, c1)

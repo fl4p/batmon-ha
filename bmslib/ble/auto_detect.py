@@ -281,21 +281,20 @@ ADVERT_HINTS: Dict[str, List[str]] = {
 def advert_hints(adv, address: str) -> Tuple[List[str], List[str]]:
     """(batmon types to try first, other aiobmsble plugins the advertisement matches).
 
-    Every plugin is checked, not just the first match aiobmsble's bms_identify()
-    returns. Without an advertisement both lists are empty: that is no evidence."""
+    Without an advertisement both lists are empty: that is no evidence."""
     if adv is None:
         return [], []
     try:
-        from aiobmsble.utils import bms_supported, load_bms_plugins
-        plugins = sorted(load_bms_plugins(), key=lambda m: m.__name__)
+        from aiobmsble.utils import available_bms
+        plugins = sorted(available_bms(), key=lambda c: c.bms_type())
     except Exception as e:
         logger.debug('auto: aiobmsble matchers unavailable: %s', e)
         return [], []
     first, others = [], []
-    for mod in plugins:
-        name = mod.__name__.rsplit('.', 1)[-1]
+    for cls in plugins:
+        name = cls.bms_type()
         try:
-            if not bms_supported(mod.BMS, adv, address):
+            if not cls.matches(adv, address):
                 continue
         except Exception:
             continue

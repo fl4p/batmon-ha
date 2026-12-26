@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from aiobmsble import BMSConfig
 from aiobmsble.bms import renogy_bms as upstream
 from bmslib.ble.bms_ble.plugins import renogy_bms
 from bmslib.models import get_bms_model_class
@@ -88,7 +89,7 @@ def test_type_renogy_loads_plugin():
 
 
 def test_plugin_still_needed(monkeypatch):
-    """Fails once upstream counts the 5107 warnings itself: then check the current scale and delete the plugin."""
+    """Upstream 1.0 counts the 5107 warning but still reads 0.01 A: plugin needed until both are fixed."""
     frames = {0x13B2: _regs(0xFFFF & -125, 133, 0, 50000, 1, 34464, 7),
               0x1388: _regs(4, 33, 33, 33, 33, *([0] * 12), 1, 250, *([0] * 15)),
               0x13EC: _alarm(r5107=1 << 2)}
@@ -98,12 +99,17 @@ def test_plugin_still_needed(monkeypatch):
         self._msg = bytes([0x30, 0x03, len(payload)]) + payload + b"\0\0"
 
     monkeypatch.setattr(upstream.BMS, "_await_msg", await_msg)
-    d = asyncio.run(upstream.BMS(SimpleNamespace(address="00:11:22:33:44:55", name="BT-TH-1"))._async_update())
-    assert d["problem_code"] == 0 and d["current"] == pytest.approx(-1.25)
+    bms = upstream.BMS(
+        ble_device=SimpleNamespace(address="00:11:22:33:44:55", name="BT-TH-1", details={}),
+        config=BMSConfig(keep_alive=True),
+    )
+    d = asyncio.run(bms._update())
+    assert d["problem_code"] == 1 << 2  # 5107 warning, decoded upstream
+    assert d["current"] == pytest.approx(-1.25)  # upstream still assumes 0.01 A
 
 
-def _plugin(model, monkeypatch, upstream_current=-1.25):
-    alarm = bytes([0x30, 0x03, 16]) + _alarm(r5107=1 << 4) + b"\0\0"
+def _plugin(model, monkeypatch, upstream_current=-1.25, alarm_r5107=1 << 4):
+    alarm = bytes([0x30, 0x03, 16]) + _alarm(r5107=alarm_r5107) + b"\0\0"
 
     async def upstream_update(self):
         self._msg = alarm
@@ -117,25 +123,28 @@ def _plugin(model, monkeypatch, upstream_current=-1.25):
             raise model
         self._msg = bytes([0x30, 0x03, 16]) + _model(model) + b"\0\0"
 
-    monkeypatch.setattr(upstream.BMS, "_async_update", upstream_update)
+    monkeypatch.setattr(upstream.BMS, "_update", upstream_update)
     monkeypatch.setattr(upstream.BMS, "_await_msg", await_msg)
-    return renogy_bms.BMS(SimpleNamespace(address="00:11:22:33:44:55", name="BT-TH-1")), sent
+    return renogy_bms.BMS(
+        ble_device=SimpleNamespace(address="00:11:22:33:44:55", name="BT-TH-1", details={}),
+        config=BMSConfig(keep_alive=True),
+    ), sent
 
 
 @pytest.mark.parametrize("model, amps", [("RBT12200LFP-BT", -12.5), ("RBT200LFP12-BT", -1.25)])
 def test_plugin_scales_current_by_model(model, amps, monkeypatch):
     bms, sent = _plugin(model, monkeypatch)
-    d = asyncio.run(bms._async_update())
+    d = asyncio.run(bms._update())
     assert d["current"] == pytest.approx(amps)
     assert d["problem_code"] == 1 << 4  # charge low temperature warning
-    asyncio.run(bms._async_update())
+    asyncio.run(bms._update())
     assert len(sent) == 1
 
 
 def test_plugin_model_read_failure_keeps_upstream_scale(monkeypatch):
     bms, sent = _plugin(TimeoutError("no reply"), monkeypatch)
-    assert asyncio.run(bms._async_update())["current"] == pytest.approx(-1.25)
-    asyncio.run(bms._async_update())
+    assert asyncio.run(bms._update())["current"] == pytest.approx(-1.25)
+    asyncio.run(bms._update())
     assert len(sent) == 2
 
 
@@ -168,15 +177,15 @@ def test_plugin_a_stray_alarm_reply_is_not_taken_for_the_model(monkeypatch):
             return
         await real(self, cmd, *a, **kw)
     monkeypatch.setattr(upstream.BMS, "_await_msg", first_stray)
-    assert asyncio.run(bms._async_update())["current"] == pytest.approx(-1.25)  # not decided yet
-    assert asyncio.run(bms._async_update())["current"] == pytest.approx(-12.5)
+    assert asyncio.run(bms._update())["current"] == pytest.approx(-1.25)  # not decided yet
+    assert asyncio.run(bms._update())["current"] == pytest.approx(-12.5)
     assert len(sent) == 2
 
 
 def test_plugin_gives_up_on_the_model_after_three_tries(monkeypatch):
     bms, sent = _plugin(TimeoutError("no reply"), monkeypatch)
     for _ in range(5):
-        assert asyncio.run(bms._async_update())["current"] == pytest.approx(-1.25)
+        assert asyncio.run(bms._update())["current"] == pytest.approx(-1.25)
     assert len(sent) == 3
 
 
@@ -187,5 +196,11 @@ def test_plugin_ignores_a_short_alarm_reply(monkeypatch):
     async def upstream_update(self):
         self._msg = short
         return {"current": -1.25, "problem_code": 0}
-    monkeypatch.setattr(upstream.BMS, "_async_update", upstream_update)
-    assert asyncio.run(bms._async_update())["problem_code"] == 0
+    monkeypatch.setattr(upstream.BMS, "_update", upstream_update)
+    assert asyncio.run(bms._update())["problem_code"] == 0
+
+
+@pytest.mark.parametrize("bit", [1, 3])
+def test_plugin_drops_5107_bits_the_app_does_not_list(bit, monkeypatch):
+    bms, _ = _plugin("RBT200LFP12-BT", monkeypatch, alarm_r5107=1 << bit)
+    assert asyncio.run(bms._update())["problem_code"] == 0

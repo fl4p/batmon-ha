@@ -44,7 +44,7 @@ class LinkStats:
         - its connect_time moved: __aenter__ rebuilds a link that survived a
           connect() which raised half-way, and was_connected was True then (#391),
         - or its client is another object than last time: aiobmsble
-          (BLE_BMS_wrap) reconnects inside async_update() with a new client and
+          (BLE_BMS_wrap) reconnects inside update() with a new client and
           keeps connect_time fixed."""
         new_client = self._client is not None and client is not None and client is not self._client
         if client is not None:

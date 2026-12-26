@@ -1,21 +1,19 @@
 """Module to support ATORCH CW20 Smart Shunt (BLE)."""
 
-from typing import Final
+from collections.abc import Mapping
+from typing import Any, ClassVar, Final, cast, override
 
-from aiobmsble import MatcherPattern, BMSDp, BMSSample, BMSValue, BMSInfo
+from aiobmsble import BMSSample, BMSInfo, TempSensor
 from aiobmsble.basebms import BaseBMS
+from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 from bleak.backends.characteristic import BleakGATTCharacteristic
-from bleak.uuids import normalize_uuid_str
-
 
 
 class BMS(BaseBMS):
     """ATORCH CW20 Smart Shunt class implementation."""
 
-    # aiobmsble 0.30 renamed the keys BaseBMS.__init__ asserts on
-    # (default_manufacturer -> manufacturer); carry both spellings.
-    INFO: BMSInfo = {"manufacturer": "ATORCH", "model": "CW20 DC Meter",
-                     "default_manufacturer": "ATORCH", "default_model": "CW20 DC Meter"}
+    INFO: ClassVar[BMSInfo] = {"manufacturer": "ATORCH", "model": "CW20 DC Meter"}
+    GATT: ClassVar[GattDef] = GattDef(services=("ffe0",), rx="ffe1", tx="ffe2")
 
     HEAD: Final[bytes] = bytes([0xFF, 0x55])  # frame header
     # фактична довжина кадру може різнитись; візьмемо мінімум,
@@ -23,65 +21,52 @@ class BMS(BaseBMS):
     MIN_FRAME_LEN: Final[int] = 28
 
     # Макет А: "zero-padded" (3-байтові voltage/current/capacity + 4-байт energy)
-    _FIELDS_A: Final[tuple[BMSDp, ...]] = (
-        BMSDp("voltage",   4, 3, False, lambda x: x / 10.0),      # 0.1 V
-        BMSDp("current",   7, 3, True,  lambda x: x / 1000.0),    # 0.001 A (signed)
-        BMSDp("cycle_capacity", 10, 3, False, lambda x: x / 1000.0),    # 0.001 Ah
-        BMSDp("energy",   13, 4, False, lambda x: x / 100.0),     # 0.01 kWh
-        BMSDp("temperature", 24, 2, False, lambda x: x),          # °C
+    _FIELDS_A: Final[tuple[BMSDp[BMSValue], ...]] = (
+        BMSDp("voltage", 4, 3, False, lambda x: x / 10.0),  # 0.1 V
+        BMSDp("current", 7, 3, True, lambda x: x / 1000.0),  # 0.001 A (signed)
+        BMSDp("cycle_energy", 10, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
+        BMSDp("temperatures", 24, 2, False, lambda x: [TempSensor(float(x))]),  # °C
     )
+    _ENERGY_A: Final[tuple[int, int, float]] = (13, 4, 100.0)  # 0.01 kWh
 
     # Макет B: "compact"
     # Напруга/струм = 2 байти; ємність = 3 байти; енергія = 4 байти, починаючи з offset 11
-    _FIELDS_B: Final[tuple[BMSDp, ...]] = (
-        BMSDp("voltage",   4, 2, False, lambda x: x / 10.0),      # 0.1 V
-        BMSDp("current",   6, 2, True,  lambda x: x / 1000.0),    # 0.001 A (signed)
-        BMSDp("cycle_capacity",  8, 3, False, lambda x: x / 1000.0),    # 0.001 Ah
-        BMSDp("energy",   11, 4, False, lambda x: x / 100.0),     # 0.01 kWh (big-endian)
-        BMSDp("temperature", 24, 2, False, lambda x: x),          # °C
+    _FIELDS_B: Final[tuple[BMSDp[BMSValue], ...]] = (
+        BMSDp("voltage", 4, 2, False, lambda x: x / 10.0),  # 0.1 V
+        BMSDp("current", 6, 2, True, lambda x: x / 1000.0),  # 0.001 A (signed)
+        BMSDp("cycle_energy", 8, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
+        BMSDp("temperatures", 24, 2, False, lambda x: [TempSensor(float(x))]),  # °C
     )
+    _ENERGY_B: Final[tuple[int, int, float]] = (11, 4, 100.0)  # 0.01 kWh (big-endian)
 
-    # No __init__ override: the second positional argument of BaseBMS.__init__
-    # changed meaning in aiobmsble 0.26 (keep_alive: bool -> config: BMSConfig),
-    # and forwarding it here would silently hand a bool to `self._cfg`.
-    # BLE_BMS_wrap builds the right kwargs for the installed version.
+    @override
+    def _init_state(self) -> None:
+        """CW20 keeps all state in the BaseBMS receive buffer and event."""
 
     @staticmethod
-    def matcher_dict_list() -> list[MatcherPattern]:
+    @override
+    def _device_matchers() -> tuple[MatcherPattern, ...]:
         """Provide matcher for advertisement."""
-        return [
+        return (
             {
                 "local_name": "CW20*",
-                "service_uuid": BMS.uuid_services()[0],
+                "service_uuid": BMS.GATT.services[0],
                 "connectable": True,
-            }
-        ]
+            },
+        )
 
-
-    def _fetch_device_info(self) -> BMSInfo:
+    @override
+    async def _fetch_device_info(self) -> BMSInfo:
         """Return CW20 device information."""
         return {"manufacturer": "ATORCH", "model": "CW20 DC Meter"}
 
     @staticmethod
-    def uuid_services() -> list[str]:
-        """Return CW20 service UUIDs."""
-        return [normalize_uuid_str("ffe0")]
-
-    @staticmethod
-    def uuid_rx() -> str:
-        """Notification/read characteristic UUID."""
-        return "ffe1"
-
-    @staticmethod
-    def uuid_tx() -> str:
-        """Write characteristic UUID."""
-        return "ffe2"
-
-    @staticmethod
-    def _calc_values() -> frozenset[BMSValue]:
-        """Derived values from raw fields."""
+    @override
+    def _raw_values() -> frozenset[BMSValue]:
+        """Values computed here from voltage and current."""
         return frozenset({"power", "battery_charging"})
 
+    @override
     def _notification_handler(
         self, _sender: BleakGATTCharacteristic, data: bytearray
     ) -> None:
@@ -92,39 +77,50 @@ class BMS(BaseBMS):
         if len(data) < BMS.MIN_FRAME_LEN:
             self._log.debug("Frame too short: %s", len(data))
             return
-        # Refill the base class' buffer in place rather than rebinding it:
-        # since aiobmsble 0.26 `_frame` is a BoundedByteArray, not a bytearray.
         self._frame.clear()
         self._frame.extend(data)
-        # aiobmsble renamed _data_event → _msg_event; support both
-        event = getattr(self, "_msg_event", None) or getattr(self, "_data_event", None)
-        if event is not None:
-            event.set()
+        self._msg_event.set()
 
     @staticmethod
-    def _within_physical_limits(sample: BMSSample) -> bool:
+    def _within_physical_limits(sample: Mapping[str, Any]) -> bool:
         """Basic sanity checks to choose between layouts."""
         v = sample.get("voltage")
         i = sample.get("current")
-        c = sample.get("cycle_capacity")
+        c = sample.get("cycle_energy")
         e = sample.get("energy")
         return (
-            isinstance(v, (int, float)) and 0.1 <= v <= 1000.0 and
-            (i is None or isinstance(i, (int, float)) and -1000.0 <= i <= 1000.0) and
-            (c is None or isinstance(c, (int, float)) and 0.0 <= c <= 1e6) and
-            (e is None or isinstance(e, (int, float)) and 0.0 <= e <= 1e6)
+            isinstance(v, (int, float))
+            and 0.1 <= v <= 1000.0
+            and (i is None or isinstance(i, (int, float)) and -1000.0 <= i <= 1000.0)
+            and (c is None or isinstance(c, (int, float)) and 0.0 <= c <= 1e6)
+            and (e is None or isinstance(e, (int, float)) and 0.0 <= e <= 1e6)
         )
 
-    async def _async_update(self) -> BMSSample:
-        """Parse stored frame into BMSsample."""
-        if not self._frame:
+    @staticmethod
+    def _decode_layout(
+        fields: tuple[BMSDp[BMSValue], ...],
+        energy: tuple[int, int, float],
+        frame: bytes,
+    ) -> BMSSample:
+        """Decode a layout; energy is outside BMSSample/BMSValue in aiobmsble 1.0."""
+        sample: dict[str, Any] = dict(BMS._decode_data(fields, frame))
+        pos, size, scale = energy
+        if pos + size <= len(frame):
+            sample["energy"] = int.from_bytes(frame[pos : pos + size], "big") / scale
+        return cast(BMSSample, sample)
+
+    @override
+    async def _update(self) -> BMSSample:
+        """Parse stored frame into a sample."""
+        frame = bytes(self._frame)
+        if not frame:
             return {}
 
         # спершу пробуємо макет B (2b V/I, 3b capacity, 4b energy)
-        sample = BMS._decode_data(self._FIELDS_B, self._frame)
-        if not self._within_physical_limits(sample):
+        sample = BMS._decode_layout(BMS._FIELDS_B, BMS._ENERGY_B, frame)
+        if not BMS._within_physical_limits(sample):
             # fallback на макет A
-            sample = BMS._decode_data(self._FIELDS_A, self._frame)
+            sample = BMS._decode_layout(BMS._FIELDS_A, BMS._ENERGY_A, frame)
 
         v = sample.get("voltage")
         i = sample.get("current")

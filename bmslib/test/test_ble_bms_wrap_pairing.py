@@ -28,7 +28,7 @@ class _FakeBleDevice:
 
 
 class _FakeBaseBMS:
-    def __init__(self, ble_device, config=None, keep_alive=False):
+    def __init__(self, ble_device, *, config=None):
         self.ble_device = ble_device
 
         class _Client:
@@ -40,7 +40,7 @@ class _FakeBaseBMS:
         _events.append("connect")
         self._client.is_connected = True
 
-    async def disconnect(self, reset=False):
+    async def disconnect(self, *, reset=False):
         self._client.is_connected = False
 
 

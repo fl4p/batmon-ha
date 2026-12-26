@@ -7,8 +7,8 @@ reason on stderr. addon_main.sh runs it against a freshly downloaded release
 
 It covers what batmon touches without a BMS on the air: every driver module
 imports under the installed bleak, every driver and every batmon plugin
-constructs the way BLE_BMS_wrap constructs it (0.26 changed the constructor,
-0.30 the INFO keys BaseBMS asserts on), and the BaseBMS/utils names
+constructs the way BLE_BMS_wrap constructs it, the sample keys BLE_BMS_wrap
+reads still exist, and the BaseBMS/utils names
 BLE_BMS_wrap and auto_detect reach into are there and take the arguments they are called with. Decoding is not covered.
 """
 
@@ -22,10 +22,18 @@ from types import SimpleNamespace
 from typing import List
 
 #: BaseBMS attributes BLE_BMS_wrap reads or calls
-BASEBMS_NAMES = ('TIMEOUT', 'MAX_RETRY', '_RETRY_TIMEOUT', '_MAX_TIMEOUT_FACTOR',
-                 '_connect', 'disconnect', 'async_update', 'device_info')
+BASEBMS_NAMES = ('_TIMEOUT', '_MAX_RETRY', '_RETRY_TIMEOUT', '_MAX_TIMEOUT_FACTOR',
+                 '_connect', 'disconnect', 'update', 'device_info', 'matches', 'bms_type')
+#: hooks batmon's plugins override; a renamed hook would leave the override dead
+HOOK_NAMES = ('_update', '_init_state', '_device_matchers', '_notification_handler', '_check_integrity',
+              '_fetch_device_info', '_raw_values', '_await_msg', '_cmd_modbus')
 #: aiobmsble.utils names auto_detect imports
-UTILS_NAMES = ('bms_supported', 'load_bms_plugins')
+UTILS_NAMES = ('available_bms',)
+#: sample keys BLE_BMS_wrap.fetch() maps; a renamed key would silently read as "not reported"
+SAMPLE_KEYS = ('battery_level', 'battery_health', 'voltage', 'current', 'power', 'cycle_charge', 'design_capacity',
+               'cycle_energy', 'cycles', 'balance_current', 'temperatures', 'charge_mosfet', 'discharge_mosfet',
+               'problem', 'problem_code', 'runtime', 'battery_charging', 'battery_mode', 'total_charge',
+               'cell_voltages', 'cell_count', 'packs')
 
 
 def problems() -> List[str]:
@@ -35,20 +43,27 @@ def problems() -> List[str]:
     try:
         import aiobmsble.bms
         import aiobmsble.utils
+        from aiobmsble import BMSConfig, BMSSample, TempSensor, TSKind
         from aiobmsble.basebms import BaseBMS
-        from bmslib.models.BLE_BMS_wrap import _bms_config_kwargs
+        importlib.import_module('aiobmsble.exceptions').BMSDataError
+        importlib.import_module('bmslib.models.BLE_BMS_wrap')
         import bmslib.ble.bms_ble.plugins as batmon_plugins
     except Exception as e:
         return ['import: %r' % e]
 
-    for name in BASEBMS_NAMES:
+    for name in BASEBMS_NAMES + HOOK_NAMES:
         if not hasattr(BaseBMS, name):
             found.append('BaseBMS.%s is gone' % name)
     for name in UTILS_NAMES:
         if not hasattr(aiobmsble.utils, name):
             found.append('aiobmsble.utils.%s is gone' % name)
     # the calls BLE_BMS_wrap makes
-    for name, kwargs in (('_connect', {}), ('async_update', {}), ('device_info', {}),
+    for name in SAMPLE_KEYS:
+        if name not in BMSSample.__annotations__:
+            found.append('BMSSample has no %r' % name)
+    if getattr(getattr(TempSensor(1.0, getattr(TSKind, 'MOSFET', None)), 'kind', None), 'name', None) != 'MOSFET':
+        found.append('TempSensor.kind / TSKind.MOSFET changed')
+    for name, kwargs in (('_connect', {}), ('update', {}), ('device_info', {}),
                          ('disconnect', {}), ('disconnect', {'reset': True})):
         try:
             inspect.signature(getattr(BaseBMS, name)).bind(None, **kwargs)
@@ -63,7 +78,7 @@ def problems() -> List[str]:
     for mod_name in modules:
         try:
             cls = importlib.import_module(mod_name).BMS
-            bms = cls(ble_device=dev, **_bms_config_kwargs(keep_alive=False))
+            bms = cls(ble_device=dev, config=BMSConfig(keep_alive=False))
             bms._client.is_connected  # BLE_BMS_wrap.is_connected, read on every poll
         except Exception as e:
             found.append('%s: %r' % (mod_name, e))

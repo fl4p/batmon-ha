@@ -51,18 +51,26 @@ RUN venv/bin/pip3 install influxdb || true
 # aiobmsble declares bleak>=3.0.2, but requirements.txt pins bleak==2.0.0 for
 # #275. A plain install silently upgraded bleak to 3.0.2 (#383), so install it
 # pinned and with --no-deps to keep the pin. aiobmsble imports no bleak-3-only
-# API (re-verified for 0.33.0: every aiobmsble.bms module imports under bleak
-# 2.0.0); its other runtime dep, bleak-retry-connector, is in requirements.txt.
-# 0.33.0 declares bleak-retry-connector>=4.6.3, which needs bleak 3; it imports
-# the same four names as before, and 4.6.1 (the newest for bleak 2) has them.
-# `python -m bmslib.aiobmsble_check` is the test for a new pin.
-# Pin bump 0.25.0 -> 0.27.0 (#400) is API-breaking on batmon's side: 0.26
-# replaced the BaseBMS `keep_alive=`/`secret=` kwargs with `config=BMSConfig(...)`
-# -- see _bms_config_kwargs() in bmslib/models/BLE_BMS_wrap.py before changing it.
-# 0.30 renamed the INFO keys BaseBMS.__init__ asserts on (default_manufacturer ->
-# manufacturer), which batmon's own plugins (bmslib/ble/bms_ble/plugins) must carry.
+# API, and bleak-retry-connector 4.6.1 (requirements.txt, the newest for bleak
+# 2) has the four names it imports. Of its other dependencies crcmod-plus is
+# installed below; aiooui is only used by its command line.
+# `python -m bmslib.aiobmsble_check` is the test for a new pin; batmon's own
+# plugins (bmslib/ble/bms_ble/plugins) and BLE_BMS_wrap follow the 1.0 API.
 # `aiobmsble_auto_update` (addon_main.sh) can put a newer release in front at start.
-RUN venv/bin/pip3 install --no-deps 'aiobmsble==0.33.0' || true
+#
+# crcmod-plus has musl wheels for x86_64 and aarch64 only and its C extension
+# is not optional, so the other architectures compile it (seconds) with a
+# toolchain that is removed again in the same layer.
+# The wheel goes to /app/wheels so venv_esphome below gets it without a toolchain.
+RUN venv/bin/pip3 wheel --no-deps --only-binary :all: -w wheels 'crcmod-plus==2.3.7' \
+ || { apk add --no-cache --virtual .crcmod-build build-base python3-dev \
+      && venv/bin/pip3 wheel --no-deps -w wheels 'crcmod-plus==2.3.7'; \
+      apk del .crcmod-build; } \
+ || true
+RUN venv/bin/pip3 install --no-deps --no-index --find-links wheels 'crcmod-plus==2.3.7' \
+ && venv/bin/pip3 install --no-deps 'aiobmsble==1.0.0' \
+ && venv/bin/python3 -m bmslib.aiobmsble_check \
+ || echo "WARNING: no working aiobmsble in this image: every aiobmsble (_ble) BMS type is unavailable"
 # bumble-bleak: bleak-compatible BLE stack without BlueZ/D-Bus. Installed only in
 # the main `venv` (NOT venv_bleak_pairing, which keeps forked bleak for PSK
 # pairing). Activation is opt-in at runtime: addon_main.sh prepends the shadow
@@ -94,8 +102,10 @@ RUN python3 -m venv venv_esphome \
  && venv_esphome/bin/pip3 install 'bleak==3.0.2' 'habluetooth==6.26.11' 'bleak-esphome==4.1.0' \
     'aioesphomeapi==46.3.0' 'bleak-retry-connector==4.7.0' \
  && venv_esphome/bin/pip3 install influxdb \
- && venv_esphome/bin/pip3 install --no-deps 'aiobmsble==0.33.0' \
- || true
+ && venv_esphome/bin/pip3 install --no-deps --no-index --find-links wheels 'crcmod-plus==2.3.7' \
+ && venv_esphome/bin/pip3 install --no-deps 'aiobmsble==1.0.0' \
+ && venv_esphome/bin/python3 -m bmslib.aiobmsble_check \
+ || echo "WARNING: venv_esphome is incomplete: ble_stack=esphome falls back to bleak or runs without aiobmsble types"
 # Pinned as one set (#401). The former `bluetooth-data-tools<1.29` pin (only
 # x86_64 wheels at the time) silently held habluetooth at 6.1.0 / bleak-esphome
 # 3.8.4 while aioesphomeapi floated; a rebuild that picked up aioesphomeapi 46
