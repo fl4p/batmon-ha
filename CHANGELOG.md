@@ -1,6 +1,7 @@
 ## [unreleased]
 
 * Fix (`litime`): the MOSFET temperature showed values like 65531 °C when it was below zero.
+* JK settings: `heating_start_temp` and `heating_stop_temp` accept -40…100 °C; a capture showed the BMS stores negative values as signed bytes (#444).
 
 ## [2.39] - 2026-12-22
 

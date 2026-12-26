@@ -121,8 +121,8 @@ so a write could not be verified; not shown and not writable. Risk is a rough gu
 | `scp_delay` | SCP delay | 0 … 1000000 µs, step 1 | critical | by name |
 | `balance_start_voltage` | Balance start voltage | 1.2 … 4.25 V, step 0.001 | med | `all` |
 | `precharge_time` | Precharge time | 0 … 255 s, step 1 | med | no (unverified) |
-| `heating_start_temp` | Heating start temp | 0 … 100 °C, step 1 | med | `all` |
-| `heating_stop_temp` | Heating stop temp | 0 … 100 °C, step 1 | med | `all` |
+| `heating_start_temp` | Heating start temp | -40 … 100 °C, step 1 | med | `all` |
+| `heating_stop_temp` | Heating stop temp | -40 … 100 °C, step 1 | med | `all` |
 | `smart_sleep_delay` | Smart sleep delay | 1 … 100 h, step 1 | low | `all` |
 | `discharge_utp` | Discharge UTP | -40 … 100 °C, step 1 | high | no (unverified) |
 | `discharge_utpr` | Discharge UTPR | -40 … 100 °C, step 1 | high | no (unverified) |

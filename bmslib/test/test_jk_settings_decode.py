@@ -109,8 +109,10 @@ def test_decode_pb2a16s30p_fw1933_heating():
     assert (before["heating_start_temp"], before["heating_stop_temp"]) == (10, 12)
     assert (after["heating_start_temp"], after["heating_stop_temp"]) == (12, 14)
     assert before["heating"] is True
+    neg = decode_settings(_load("jk_settings_pb2a16s30p_fw19.33_heat-5_14.bin"))  # app set -5 °C
+    assert (neg["heating_start_temp"], neg["heating_stop_temp"]) == (-5, 14)
     changed = {n for n in before if before[n] != after[n]}
-    # charge_utpr 9.0 -> 8.1 °C also changed between the two captures
+    # the reporter also changed charge_utpr 9.0 -> 8.1 °C between the two captures
     assert changed == {"heating_start_temp", "heating_stop_temp", "charge_utpr"}
 
 

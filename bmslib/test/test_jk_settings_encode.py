@@ -66,7 +66,7 @@ def test_encode_switch():
     ("rcv_time", 1.0),
     ("smart_sleep_voltage", 3.7),  # above max
     ("cell_count", 33),  # JKBt.connect() rejects more than 32 cells
-    ("heating_start_temp", -1),  # negative storage not seen in a capture yet (#444)
+    ("heating_start_temp", -41),
     ("heating_stop_temp", 101),
     ("discharge_utp", -10),
     ("discharge_utpr", -5),
@@ -272,6 +272,7 @@ def test_validate_heating_start_below_stop():
     pb = decode_settings(_load("jk_settings_pb2a16s30p_fw19.33_heat10_12.bin"))  # start 10, stop 12 (#444)
     assert encode_setting("heating_start_temp", 11) == (0x37, [11])
     assert encode_setting("heating_stop_temp", 14) == (0x38, [14])
+    assert encode_setting("heating_start_temp", -5) == (0x37, [0xfb])  # as the app stores it
     validate_change("heating_start_temp", 11, pb)
     validate_change("heating_stop_temp", 11, pb)
     with pytest.raises(SettingError) as e:

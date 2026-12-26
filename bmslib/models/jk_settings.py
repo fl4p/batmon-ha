@@ -100,11 +100,10 @@ _TABLE = [
     _num('scp_delay', 0x21, (134, 4, F), 1, 'µs', 'critical', 0, 1000000),
     _num('balance_start_voltage', 0x22, (138, 4, F), 1000, 'V', 'med', 1.2, 4.25),
     _num('precharge_time', 0x25, (274, 1, F), 1, 's', 'med', 0, 255),
-    # offsets checked against app changes on a JK-PB2A16S30P fw 19.33 (#444). Min 0 °C, not
-    # syssi's -40: no capture shows how the BMS stores a negative value, and a signed -5 read as
-    # unsigned 251 °C would keep the heater on.
-    _num('heating_start_temp', 0x37, (284, 1, T), 1, '°C', 'med', 0, 100, length=1),
-    _num('heating_stop_temp', 0x38, (285, 1, T), 1, '°C', 'med', 0, 100, length=1),
+    # offsets checked against app changes on a JK-PB2A16S30P fw 19.33 (#444); the app stores
+    # -5 °C as 0xfb, signed int8.
+    _num('heating_start_temp', 0x37, (284, 1, T), 1, '°C', 'med', -40, 100, length=1),
+    _num('heating_stop_temp', 0x38, (285, 1, T), 1, '°C', 'med', -40, 100, length=1),
     _num('smart_sleep_delay', 0x39, (286, 1, F), 1, 'h', 'low', 1, 100, length=1),
     _num('discharge_utp', 0x3A, (296, 1, T), 1, '°C', 'high', -40, 100, length=1),
     _num('discharge_utpr', 0x3B, (297, 1, T), 1, '°C', 'high', -40, 100, length=1),
