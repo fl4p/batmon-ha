@@ -88,6 +88,13 @@ def test_parse_error_names_its_cause():
     assert isinstance(e, ValueError) and 'index out of range' in str(e)
 
 
+def test_a_bare_unsupported_error_is_a_connection_error():
+    """aiobmsble 1.0 jikong raises BMSUnsupportedError (a LookupError) without a cause when
+    the characteristics are missing; 0.33 raised ConnectionError, which logs one line."""
+    e = native_error(BMSUnsupportedError('Failed to detect characteristics'))
+    assert isinstance(e, ConnectionError) and 'characteristics' in str(e)
+
+
 def test_timeout_stays_a_timeout():
     e = BMSTimeoutError()
     assert native_error(e) is e and isinstance(e, TimeoutError)

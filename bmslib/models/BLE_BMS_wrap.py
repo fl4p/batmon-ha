@@ -42,12 +42,26 @@ def join_packs(sample: dict) -> None:
     probes per entry of `packs` only; aiobmsble sums and averages the scalar
     values up to the top level but not these two lists. Batmon has no pack
     level, so every pack's cells and probes are published in pack order.
+
+    A top level holding only the highest/lowest cell temperature (pace on a
+    master pack) is a summary of the packs' probes, not probes of its own:
+    the packs' probes replace it. Other top-level probes stay (lithionics:
+    the top level is the main battery, its packs are module details).
     """
     for key in ('cell_voltages', 'temperatures'):
-        if not sample.get(key):
-            joined = [v for pack in sample.get('packs') or [] for v in pack.get(key) or []]
-            if joined:
-                sample[key] = joined
+        top = sample.get(key)
+        if top and not (key == 'temperatures' and all(_kind(t) in _TEMP_SUMMARY for t in top)):
+            continue
+        joined = [v for pack in sample.get('packs') or [] for v in pack.get(key) or []]
+        if joined:
+            sample[key] = joined
+
+
+_TEMP_SUMMARY = ('CELL_MAX', 'CELL_MIN')
+
+
+def _kind(t) -> Optional[str]:
+    return getattr(getattr(t, 'kind', None), 'name', None)
 
 
 def native_error(e: Exception) -> Exception:
@@ -57,13 +71,19 @@ def native_error(e: Exception) -> Exception:
     from TimeoutError / ConnectionError / ValueError, which sampling already
     sorts, but two things get lost: a BleakError (sampling and bt.py tell
     BleakCharacteristicNotFoundError, "Notify acquired" and friends apart) is
-    in `__cause__` only, and a parse error carries no text at all.
+    in `__cause__` only, a parse error carries no text at all, and a
+    characteristic lookup failure is a LookupError.
     """
     import bleak.exc
     from aiobmsble.exceptions import BMSDataError
+    from aiobmsble.exceptions import BMSUnsupportedError
     cause = e.__cause__
     if isinstance(cause, bleak.exc.BleakError):
         return cause
+    if isinstance(e, BMSUnsupportedError) and cause is None:
+        # jikong / renogy_pro raise it bare when the GATT characteristics are not found
+        # (aiobmsble 0.33: ConnectionError); a LookupError would log a full trace every poll
+        return ConnectionError(str(e))
     if isinstance(e, BMSDataError) and cause is not None:
         return ValueError('%s (%r)' % (e, cause))
     return e
