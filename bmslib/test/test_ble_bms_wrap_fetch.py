@@ -13,7 +13,7 @@ from bmslib.models.BLE_BMS_wrap import BMS, native_error
 
 #: every sample key fetch() reads; a key upstream renames drops out of BMSValue and fails the test below
 MAPPED_KEYS = ('battery_level', 'battery_health', 'voltage', 'current', 'power', 'cycle_charge', 'design_capacity',
-               'cycle_energy', 'cycles', 'balance_current', 'temperatures', 'charge_mosfet', 'discharge_mosfet',
+               'cycles', 'balance_current', 'temperatures', 'charge_mosfet', 'discharge_mosfet',
                'problem', 'problem_code', 'runtime', 'battery_charging', 'battery_mode', 'total_charge',
                'cell_voltages', 'cell_count')
 
@@ -52,7 +52,8 @@ def test_sample_mapping():
     s = asyncio.run(bms.fetch())
     assert (s.soc, s.soh, s.voltage, s.charge, s.capacity) == (80.5, 97, 26.4, 200.0, 280)
     assert (s.current, s.power) == (-5.0, -132.0)  # batmon: discharge positive
-    assert (s.total_charge_throughput, s.num_cycles, s.balance_current) == (1234.0, 17, 0.3)
+    assert math.isnan(s.total_charge_throughput)  # cycle_energy is remaining Wh, not a throughput
+    assert (s.num_cycles, s.balance_current) == (17, 0.3)
     assert (s.temperatures, s.mos_temperature) == ([21.0], 30.0)
     assert s.switches == dict(charge=True, discharge=False)
     assert (s.problem, s.problem_code, s.runtime) == (True, 4, 3600)
@@ -128,3 +129,23 @@ def test_error_does_not_chain_to_itself():
     with pytest.raises(bleak.exc.BleakError) as ei:
         asyncio.run(_wrap(_caused(BMSConnectionError('x'), cause)).fetch())
     assert ei.value.__cause__ is None and ei.value.__context__ is None
+
+
+def test_cw20_counter_is_the_charge_throughput():
+    """Through the real plugin and update(): upstream's derived values must not replace or drop it."""
+    from types import SimpleNamespace
+    from aiobmsble import BMSConfig
+    from bmslib.ble.bms_ble.plugins import cw20_bms
+    drv = cw20_bms.BMS(ble_device=SimpleNamespace(address="00:11:22:33:44:55", name="CW20_BLE", details={}),
+                       config=BMSConfig(keep_alive=True))
+    drv._notification_handler(None, bytearray.fromhex(
+        "ff5501020d440df700208d00000b2f000064000000000020003b1c1d3c0000000023"))
+
+    async def _connect():
+        pass
+
+    drv._connect = _connect
+    bms = BMS("00:11:22:33:44:55", type="cw20_bms", name="cw20")
+    bms.ble_bms = drv
+    s = asyncio.run(bms.fetch())
+    assert s.total_charge_throughput == pytest.approx(8.333) and s.voltage == pytest.approx(339.6)

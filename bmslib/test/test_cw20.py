@@ -32,7 +32,7 @@ def test_cw20_decode_frames():
                 assert len(sample["temperatures"]) == 1
                 actual = float(sample["temperatures"][0])
             else:
-                key = "cycle_energy" if old_key == "cycle_capacity" else old_key
+                key = "total_charge_throughput" if old_key == "cycle_capacity" else old_key
                 assert key in sample
                 actual = sample[key]
             assert abs(actual - expected) < 0.01, f"{old_key}: {actual} != {expected}"

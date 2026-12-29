@@ -9,6 +9,11 @@ from aiobmsble.plugin import BMSDp, BMSValue, GattDef, MatcherPattern
 from bleak.backends.characteristic import BleakGATTCharacteristic
 
 
+#: the meter's Ah counter. Not an aiobmsble sample key (upstream has no charge
+#: throughput); BLE_BMS_wrap publishes it as batmon's total_charge_throughput.
+THROUGHPUT: Final = cast(BMSValue, "total_charge_throughput")
+
+
 class BMS(BaseBMS):
     """ATORCH CW20 Smart Shunt class implementation."""
 
@@ -24,7 +29,7 @@ class BMS(BaseBMS):
     _FIELDS_A: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 4, 3, False, lambda x: x / 10.0),  # 0.1 V
         BMSDp("current", 7, 3, True, lambda x: x / 1000.0),  # 0.001 A (signed)
-        BMSDp("cycle_energy", 10, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
+        BMSDp(THROUGHPUT, 10, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
         BMSDp("temperatures", 24, 2, False, lambda x: [TempSensor(float(x))]),  # °C
     )
     _ENERGY_A: Final[tuple[int, int, float]] = (13, 4, 100.0)  # 0.01 kWh
@@ -34,7 +39,7 @@ class BMS(BaseBMS):
     _FIELDS_B: Final[tuple[BMSDp[BMSValue], ...]] = (
         BMSDp("voltage", 4, 2, False, lambda x: x / 10.0),  # 0.1 V
         BMSDp("current", 6, 2, True, lambda x: x / 1000.0),  # 0.001 A (signed)
-        BMSDp("cycle_energy", 8, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
+        BMSDp(THROUGHPUT, 8, 3, False, lambda x: x / 1000.0),  # 0.001 Ah
         BMSDp("temperatures", 24, 2, False, lambda x: [TempSensor(float(x))]),  # °C
     )
     _ENERGY_B: Final[tuple[int, int, float]] = (11, 4, 100.0)  # 0.01 kWh (big-endian)
@@ -86,7 +91,7 @@ class BMS(BaseBMS):
         """Basic sanity checks to choose between layouts."""
         v = sample.get("voltage")
         i = sample.get("current")
-        c = sample.get("cycle_energy")
+        c = sample.get(THROUGHPUT)
         e = sample.get("energy")
         return (
             isinstance(v, (int, float))

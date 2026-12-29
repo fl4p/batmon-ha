@@ -1,5 +1,6 @@
 ## [unreleased]
 
+* Fix: aiobmsble (`_ble`) types published the remaining energy in Wh as charge throughput (`soc/cycle_capacity`); only `cw20` reports that value now. `ant_ble` and `lithionics` publish their lifetime counter as `total_charge_net`.
 * Fix: aiobmsble (`_ble`) types failed with `adapter '…' not found` when `adapter:` held the controller's MAC address instead of `hciN`.
 * Bundled aiobmsble updated 0.33.0 → 1.0.0 (new API, needed for `aiobmsble_auto_update`): new types `aces`, `pwrboozt_bt`; `problem` also turns on for implausible readings such as a cell voltage out of range.
 * Fix (`pace`): a master pack showed only the highest and lowest cell temperature since 2.39; its cell, MOSFET and ambient probes are back.

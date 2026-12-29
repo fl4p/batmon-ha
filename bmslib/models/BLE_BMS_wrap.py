@@ -424,9 +424,11 @@ class BMS():
             #   battery_health  [%]  SoH
             #   cycle_charge    [Ah] remaining charge in pack (NOT a capacity)
             #   design_capacity [Ah] nominal pack capacity
-            #   cycle_energy    [Wh] energy throughput (UNIT MISMATCH — batmon's
-            #                        total_charge_throughput is Ah; only some
-            #                        plugins like cw20 misuse this key for Ah)
+            #   cycle_energy    [Wh] remaining energy, mostly derived as voltage x
+            #                        cycle_charge: not published
+            #   total_charge    [Ah] lifetime discharge counter (ant, lithionics)
+            #   total_charge_throughput  [Ah] not an aiobmsble key: batmon's cw20
+            #                        plugin sets it from the meter's counter
             # Sign convention: aiobmsble is positive=charging; batmon's BmsSample
             # is negative=charging (Current out of the battery). Negate current
             # and power on the way in.
@@ -459,7 +461,7 @@ class BMS():
                 power=-power if not math.isnan(power) else math.nan,
                 charge=sample.get('cycle_charge', math.nan),
                 capacity=sample.get('design_capacity', math.nan),
-                total_charge_throughput=sample.get('cycle_energy', math.nan),
+                total_charge_throughput=sample.get('total_charge_throughput', math.nan),
                 num_cycles=sample.get('cycles', math.nan),
                 balance_current=sample.get('balance_current', math.nan),
                 temperatures=temperatures,

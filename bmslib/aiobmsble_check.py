@@ -31,7 +31,7 @@ HOOK_NAMES = ('_update', '_init_state', '_device_matchers', '_notification_handl
 UTILS_NAMES = ('available_bms',)
 #: sample keys BLE_BMS_wrap.fetch() maps; a renamed key would silently read as "not reported"
 SAMPLE_KEYS = ('battery_level', 'battery_health', 'voltage', 'current', 'power', 'cycle_charge', 'design_capacity',
-               'cycle_energy', 'cycles', 'balance_current', 'temperatures', 'charge_mosfet', 'discharge_mosfet',
+               'cycles', 'balance_current', 'temperatures', 'charge_mosfet', 'discharge_mosfet',
                'problem', 'problem_code', 'runtime', 'battery_charging', 'battery_mode', 'total_charge',
                'cell_voltages', 'cell_count', 'packs')
 
