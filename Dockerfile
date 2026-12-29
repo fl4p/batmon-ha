@@ -58,14 +58,26 @@ RUN venv/bin/pip3 install influxdb || true
 # plugins (bmslib/ble/bms_ble/plugins) and BLE_BMS_wrap follow the 1.0 API.
 # `aiobmsble_auto_update` (addon_main.sh) can put a newer release in front at start.
 #
-# crcmod-plus has musl wheels for x86_64 and aarch64 only and its C extension
-# is not optional, so the other architectures compile it (seconds) with a
-# toolchain that is removed again in the same layer.
+# crcmod-plus has musl wheels for x86_64 and aarch64 only, so the other
+# architectures compile its C extension (seconds) with a toolchain that is
+# removed again in the same layer. If that fails, a wheel without the extension
+# is built: crcmod falls back to its pure-Python CRC (slower, irrelevant at BMS
+# frame rates), so aiobmsble still works. Its setup.py always builds the
+# extension, hence the ext_modules edit.
 # The wheel goes to /app/wheels so venv_esphome below gets it without a toolchain.
 RUN venv/bin/pip3 wheel --no-deps --only-binary :all: -w wheels 'crcmod-plus==2.3.7' \
  || { apk add --no-cache --virtual .crcmod-build build-base python3-dev \
       && venv/bin/pip3 wheel --no-deps -w wheels 'crcmod-plus==2.3.7'; \
-      apk del .crcmod-build; } \
+      rc=$?; apk del .crcmod-build; [ $rc -eq 0 ]; } \
+ || { echo "WARNING: crcmod-plus C extension did not build, using its pure-Python CRC" \
+      && rm -rf /tmp/crcmod && mkdir /tmp/crcmod \
+      && venv/bin/pip3 download --no-deps --no-binary :all: -d /tmp/crcmod 'crcmod-plus==2.3.7' \
+      && tar -xzf /tmp/crcmod/crcmod_plus-2.3.7.tar.gz -C /tmp/crcmod \
+      && sed -i 's/^setup(\*\*setup_args)/setup_args.pop("ext_modules"); setup(**setup_args)/' \
+         /tmp/crcmod/crcmod_plus-2.3.7/setup.py \
+      && grep -q 'pop("ext_modules")' /tmp/crcmod/crcmod_plus-2.3.7/setup.py \
+      && venv/bin/pip3 wheel --no-deps -w wheels /tmp/crcmod/crcmod_plus-2.3.7; \
+      rc=$?; rm -rf /tmp/crcmod; [ $rc -eq 0 ]; } \
  || true
 RUN venv/bin/pip3 install --no-deps --no-index --find-links wheels 'crcmod-plus==2.3.7' \
  && venv/bin/pip3 install --no-deps 'aiobmsble==1.0.0' \
