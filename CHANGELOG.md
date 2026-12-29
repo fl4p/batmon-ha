@@ -1,4 +1,4 @@
-## [unreleased]
+## [2.40] - 2026-12-29
 
 * Fix: aiobmsble (`_ble`) types published the remaining energy in Wh as charge throughput (`soc/cycle_capacity`); only `cw20` reports that value now. `ant_ble` and `lithionics` publish their lifetime counter as `total_charge_net`.
 * Fix: aiobmsble (`_ble`) types failed with `adapter '…' not found` when `adapter:` held the controller's MAC address instead of `hciN`.
