@@ -18,18 +18,28 @@ logger = get_logger()
 PSK_MAX_ATTEMPTS = 3
 
 
-def split_temperatures(sample: dict) -> Tuple[list, float]:
+# What a BMS reports for a probe input with no sensor on it, by aiobmsble type.
+# The wrapper publishes NaN there, like the native driver (ant.py): the probe keeps
+# its position and gets no entity. Not done in the aiobmsble sample, where a NaN is
+# a "Non-finite value" fault.
+NO_PROBE_TEMP = {'ant_bms': -40.0}
+
+
+def split_temperatures(sample: dict, no_probe: float = None) -> Tuple[list, float]:
     """(temperatures, mos_temperature) from an aiobmsble sample (#417).
 
     Publish every probe the way the native drivers do: the first MOSFET probe
     as mos_temperature, all others in BMS order. Each value is a TempSensor
-    (float() gives the value, .kind the source).
+    (float() gives the value, .kind the source). A GENERIC probe reading
+    `no_probe` is NaN.
     """
     temps, mos = [], math.nan
     for t in sample.get('temperatures') or []:
         kind = getattr(getattr(t, 'kind', None), 'name', None)
         if kind == 'MOSFET' and math.isnan(mos):
             mos = float(t)
+        elif kind == 'GENERIC' and no_probe is not None and float(t) == no_probe:
+            temps.append(math.nan)
         else:
             temps.append(float(t))
     return temps, mos
@@ -452,7 +462,7 @@ class BMS():
             # enum class to be importable.
             mode = sample.get('battery_mode')
             battery_mode = mode.name if mode is not None and hasattr(mode, 'name') else None
-            temperatures, mos_temperature = split_temperatures(sample)
+            temperatures, mos_temperature = split_temperatures(sample, NO_PROBE_TEMP.get(self._type))
             return BmsSample(
                 soc=sample.get('battery_level', math.nan),
                 soh=sample.get('battery_health', math.nan),

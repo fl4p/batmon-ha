@@ -60,3 +60,27 @@ def test_a_summary_without_pack_probes_stays():
     s = dict(temperatures=[TempSensor(25.0, T.CELL_MAX), TempSensor(24.0, T.CELL_MIN)], packs=[dict(cell_voltages=[3.3])])
     join_packs(s)
     assert split_temperatures(s)[0] == [25.0, 24.0]
+
+
+def test_ant_unconnected_probes_are_nan():
+    """ant24 (ANT-BLE20PHUB, 2 probe inputs, none connected) on aiobmsble 1.0.0."""
+    from bmslib.models.BLE_BMS_wrap import NO_PROBE_TEMP
+    s = dict(temperatures=[TempSensor(-40.0), TempSensor(-40.0), TempSensor(14.0, T.MOSFET),
+                           TempSensor(16.0, T.BALANCER)])
+    temps, mos = split_temperatures(s, NO_PROBE_TEMP['ant_bms'])
+    assert math.isnan(temps[0]) and math.isnan(temps[1]) and temps[2:] == [16.0]
+    assert mos == 14.0
+
+
+def test_minus_40_stays_without_a_no_probe_value():
+    # other types, and a MOSFET or balancer probe that really reads -40
+    assert split_temperatures(dict(temperatures=[TempSensor(-40.0)]))[0] == [-40.0]
+    temps, mos = split_temperatures(dict(temperatures=[TempSensor(-40.0, T.MOSFET), TempSensor(-40.0, T.BALANCER)]), -40.0)
+    assert (temps, mos) == ([-40.0], -40.0)
+
+
+def test_ant_type_is_the_one_the_wrapper_is_built_with():
+    from bmslib.models import get_bms_model_class
+    from bmslib.models.BLE_BMS_wrap import NO_PROBE_TEMP
+    for name in NO_PROBE_TEMP:
+        assert get_bms_model_class(name[:-4] + '_ble').keywords['type'] == name
