@@ -1,5 +1,6 @@
 ## [unreleased]
 
+* Fix: aiobmsble (`_ble`) types failed with `adapter '…' not found` when `adapter:` held the controller's MAC address instead of `hciN`.
 * Bundled aiobmsble updated 0.33.0 → 1.0.0 (new API, needed for `aiobmsble_auto_update`): new types `aces`, `pwrboozt_bt`; `problem` also turns on for implausible readings such as a cell voltage out of range.
 * Fix (`pace`): a master pack showed only the highest and lowest cell temperature since 2.39; its cell, MOSFET and ambient probes are back.
 * Fix (`litime`): the MOSFET temperature showed values like 65531 °C when it was below zero.

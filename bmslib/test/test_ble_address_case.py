@@ -180,3 +180,14 @@ def test_telemetry_address_falls_back_when_raw_is_absent():
         address = 'D1:1A:04:01:01:B7'
 
     assert telemetry_address(_Legacy()) == 'D1:1A:04:01:01:B7'
+
+
+def test_aiobmsble_wrapper_resolves_a_controller_mac(monkeypatch):
+    """`adapter: 0C:EF:...` reached bleak verbatim: "adapter '0C:EF:15:47:4A:46' not found" for every `_ble` type."""
+    pytest.importorskip('aiobmsble')
+    import bmslib.ble.bt as bt
+    from bmslib.models import BLE_BMS_wrap
+    monkeypatch.setattr(bt, '_hci_index_for_mac', lambda mac: 1)
+    assert BLE_BMS_wrap.BMS('AA:BB:CC:DD:EE:FF', type='x', adapter='0C:EF:15:47:4A:46').adapter == 'hci1'
+    assert BLE_BMS_wrap.BMS('AA:BB:CC:DD:EE:FF', type='x', adapter='hci0').adapter == 'hci0'
+    assert BLE_BMS_wrap.BMS('AA:BB:CC:DD:EE:FF', type='x').adapter is None

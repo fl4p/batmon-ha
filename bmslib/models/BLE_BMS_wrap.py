@@ -7,7 +7,7 @@ from aiobmsble import BMSSample
 from bleak import BLEDevice
 
 from bmslib.bms import BmsSample, DeviceInfo
-from bmslib.ble.bt import BtBms, BleakDeviceNotFoundError, ConnectLock, normalize_ble_address
+from bmslib.ble.bt import BtBms, BleakDeviceNotFoundError, ConnectLock, normalize_ble_address, normalize_adapter
 from bmslib.util import get_logger
 
 logger = get_logger()
@@ -197,7 +197,9 @@ class BMS():
         self.address = normalize_ble_address(address)
         # see BtBms.address_raw -- telemetry identity only, never for connecting
         self.address_raw = address
-        self.adapter = adapter
+        # also BtBms.__init__'s job: bleak takes "hciN", the config may hold the
+        # controller's MAC
+        self.adapter = normalize_adapter(adapter)
         self.name = name
         self._type = type
         self._blebms_class = blebms_class
