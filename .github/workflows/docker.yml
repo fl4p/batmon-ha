@@ -46,15 +46,6 @@ env:
   BASE_IMAGE: alpine:3.21
 
 jobs:
-  # The published image is only as good as the suite, so the suite gates it: merge
-  # waits for this job. Without it a red suite still published to ghcr.
-  tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/run-tests
-
   # Cheap regression guard: a Dockerfile change must not break the add-on build.
   # Native amd64, never pushed.
   validate-addon:
@@ -94,10 +85,10 @@ jobs:
           - platform: linux/arm64
             slug: arm64
             runner: ubuntu-24.04-arm
-          # armv7 ships WITHOUT the esphome stack: there are no musl armv7 wheels
-          # for cryptography/dbus-fast/bleak-esphome, and the Dockerfile declines
-          # to pull in a ~400MB Rust toolchain to compile them. venv_esphome fails,
-          # `|| true` swallows it, and addon_main.sh falls back to bleak at runtime.
+          # armv7 ships WITHOUT the esphome and bumble stacks: aioesphomeapi and
+          # bumble need cryptography, which has no musl armv7 wheel, and the
+          # Dockerfile declines to pull in a ~400MB Rust toolchain to compile it.
+          # The build logs a WARNING and addon_main.sh falls back to bleak at runtime.
           - platform: linux/arm/v7
             slug: armv7
             runner: ubuntu-24.04-arm
@@ -153,7 +144,7 @@ jobs:
   # Join the per-platform digests into one multi-arch manifest under the real tags.
   merge:
     runs-on: ubuntu-latest
-    needs: [build, validate-addon, tests]
+    needs: [build, validate-addon]
     # Only ever push from master. `push` is already branch-scoped, but
     # workflow_dispatch is not — without the ref check, dispatching from a
     # feature branch would publish a `sha-` tag to the public registry (the
@@ -162,8 +153,17 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     steps:
       - uses: actions/checkout@v4
+
+      # The published image is only as good as the suite, so the suite gates it.
+      # tests.yml runs it for every push to master; this waits for that run rather
+      # than running the suite a second time here.
+      - name: Require a successful Tests run for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/require-tests-run.sh "$GITHUB_SHA"
 
       - uses: actions/download-artifact@v4
         with:

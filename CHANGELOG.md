@@ -1,3 +1,8 @@
+## [unreleased]
+
+* Fix (`ant_ble`): temperature inputs without a sensor showed -40 °C; they get no value, as with `ant`.
+* armv7 image: the InfluxDB sink was missing because `msgpack` has no wheel there; it installs without its C extension.
+
 ## [2.40] - 2026-12-29
 
 * Fix: aiobmsble (`_ble`) types published the remaining energy in Wh as charge throughput (`soc/cycle_capacity`); only `cw20` reports that value now. `ant_ble` and `lithionics` publish their lifetime counter as `total_charge_net`.

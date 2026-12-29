@@ -4,7 +4,7 @@ name: Tests
 #
 # Until this existed, CI ran only test_changelog.py and test_release_versions.py on their
 # own paths, so the suite never ran in CI at all. docker.yml gates the published image on
-# this suite through the same composite action; the HA release itself is a submodule pin
+# this run (.github/scripts/require-tests-run.sh); the HA release itself is a submodule pin
 # bump in fl4p/home-assistant-addons, which is a manual step -- check the Tests run for
 # the commit you are pinning before bumping.
 #

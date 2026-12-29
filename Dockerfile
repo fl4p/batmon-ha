@@ -51,7 +51,9 @@ RUN venv_bleak_pairing/bin/pip3 install 'git+https://github.com/jpeters-ml/bleak
 
 RUN python3 -m venv venv
 RUN venv/bin/pip3 install -r requirements.txt
-RUN venv/bin/pip3 install influxdb || true
+# influxdb needs msgpack, which has no musl wheel for armv7: build it there
+# without its C extension (pure Python, no toolchain) rather than lose the sink.
+RUN venv/bin/pip3 install influxdb || MSGPACK_PUREPYTHON=1 venv/bin/pip3 install influxdb || true
 # aiobmsble declares bleak>=3.0.2, but requirements.txt pins bleak==2.0.0 for
 # #275. A plain install silently upgraded bleak to 3.0.2 (#383), so install it
 # pinned and with --no-deps to keep the pin. aiobmsble imports no bleak-3-only
