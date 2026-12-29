@@ -19,8 +19,12 @@ RUN apk add py-pip
 RUN apk add git
 # py3-pip
 
-# copy files
-COPY . .
+# Only what the dependency layers read. The sources are copied after them (see
+# the end of this file), so a source change reuses every pip layer -- in CI, where
+# the emulated arm builds spent 5 min on them per commit, and in the Supervisor's
+# on-device build. The price: unpinned packages stay at the cached version until
+# this file or requirements.txt changes.
+COPY requirements.txt .
 
 # Fail early and legibly instead of letting pip report a confusing
 # "Could not find a version that satisfies the requirement bleak==2.0.0
@@ -81,8 +85,7 @@ RUN venv/bin/pip3 wheel --no-deps --only-binary :all: -w wheels 'crcmod-plus==2.
  || true
 RUN venv/bin/pip3 install --no-deps --no-index --find-links wheels 'crcmod-plus==2.3.7' \
  && venv/bin/pip3 install --no-deps 'aiobmsble==1.0.0' \
- && venv/bin/python3 -m bmslib.aiobmsble_check \
- || echo "WARNING: no working aiobmsble in this image: every aiobmsble (_ble) BMS type is unavailable"
+ || echo "WARNING: aiobmsble is not installed: every aiobmsble (_ble) BMS type is unavailable"
 # bumble-bleak: bleak-compatible BLE stack without BlueZ/D-Bus. Installed only in
 # the main `venv` (NOT venv_bleak_pairing, which keeps forked bleak for PSK
 # pairing). Activation is opt-in at runtime: addon_main.sh prepends the shadow
@@ -116,7 +119,6 @@ RUN python3 -m venv venv_esphome \
  && venv_esphome/bin/pip3 install influxdb \
  && venv_esphome/bin/pip3 install --no-deps --no-index --find-links wheels 'crcmod-plus==2.3.7' \
  && venv_esphome/bin/pip3 install --no-deps 'aiobmsble==1.0.0' \
- && venv_esphome/bin/python3 -m bmslib.aiobmsble_check \
  || echo "WARNING: venv_esphome is incomplete: ble_stack=esphome falls back to bleak or runs without aiobmsble types"
 # Pinned as one set (#401). The former `bluetooth-data-tools<1.29` pin (only
 # x86_64 wheels at the time) silently held habluetooth at 6.1.0 / bleak-esphome
@@ -128,6 +130,16 @@ RUN python3 -m venv venv_esphome \
 # python3-dev libffi-dev openssl-dev cargo rust pkgconfig`. We don't pull
 # those in (Rust adds ~400MB to every image), so on armv7 venv_esphome
 # typically won't build; addon_main.sh falls back to bleak.
+# The sources, after every dependency layer (see the top).
+COPY . .
+
+# Does batmon work with the aiobmsble that was installed? Says so in the build
+# log; the image is still built, the other BMS types do not need it.
+RUN venv/bin/python3 -m bmslib.aiobmsble_check \
+ || echo "WARNING: no working aiobmsble in this image: every aiobmsble (_ble) BMS type is unavailable"
+RUN [ ! -x venv_esphome/bin/python3 ] || venv_esphome/bin/python3 -m bmslib.aiobmsble_check \
+ || echo "WARNING: no working aiobmsble in venv_esphome"
+
 RUN chmod a+x addon_main.sh entrypoint.sh
 
 # entrypoint.sh dispatches: HA add-on base -> addon_main.sh via its

@@ -77,7 +77,10 @@ jobs:
   # builds four venvs with several git+https installs) run in parallel rather
   # than serially inside a single buildx invocation.
   build:
-    runs-on: ubuntu-latest
+    # arm images build on an arm64 runner: native for arm64, and armv7 without
+    # full-system emulation where the runner's CPU runs 32-bit code (QEMU stays
+    # set up for when it does not).
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       packages: write
@@ -87,19 +90,22 @@ jobs:
         include:
           - platform: linux/amd64
             slug: amd64
+            runner: ubuntu-latest
           - platform: linux/arm64
             slug: arm64
+            runner: ubuntu-24.04-arm
           # armv7 ships WITHOUT the esphome stack: there are no musl armv7 wheels
           # for cryptography/dbus-fast/bleak-esphome, and the Dockerfile declines
           # to pull in a ~400MB Rust toolchain to compile them. venv_esphome fails,
           # `|| true` swallows it, and addon_main.sh falls back to bleak at runtime.
           - platform: linux/arm/v7
             slug: armv7
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
 
       - uses: docker/setup-qemu-action@v3
-        if: matrix.platform != 'linux/amd64'
+        if: matrix.platform == 'linux/arm/v7'
 
       - uses: docker/setup-buildx-action@v3
 

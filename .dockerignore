@@ -11,6 +11,7 @@ user_id
 
 venv
 venv_*
+wheels
 __pycache__
 **/__pycache__
 *.pyc

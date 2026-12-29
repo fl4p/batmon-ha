@@ -16,8 +16,8 @@ runs:
         AIOBMSBLE=$(sed -nE "s/.*venv\/bin\/pip3 install --no-deps '(aiobmsble==[^']+)'.*/\1/p" Dockerfile | head -1)
         if [ -z "$AIOBMSBLE" ]; then echo "aiobmsble pin not found in Dockerfile" >&2; exit 1; fi
         echo "aiobmsble pin: $AIOBMSBLE"
-        pip install -r requirements.txt pytest numpy influxdb requests crcmod-plus
+        pip install -r requirements.txt pytest pytest-xdist numpy influxdb requests crcmod-plus
         pip install --no-deps "$AIOBMSBLE"
     - name: pytest
       shell: bash
-      run: python -m pytest -q -p no:cacheprovider bmslib/test
+      run: python -m pytest -q -p no:cacheprovider -n auto bmslib/test
