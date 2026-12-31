@@ -18,7 +18,8 @@ Sources:
 - mr-manuel/venus-os_dbus-serialbattery ``bms/jkbms_pb.py`` (request bytes,
   frame type per command, offsets 150/158/173/174/182/190/198/199 which are
   the BLE 32s offsets +0, and the 120 ms inter-command gap)
-- syssi/esphome-jk-bms ``jk_rs485_bms`` component (same layout, 115200 8N1)
+- txubelaxu/esphome-jk-bms (fork of syssi/esphome-jk-bms) ``jk_rs485_bms``
+  component (same layout, 115200 8N1)
 
 Configure with:
     address: serial
