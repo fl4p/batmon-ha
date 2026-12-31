@@ -15,7 +15,7 @@ transport swapped: framing via ``jikong.feed_frames`` and decoding via
 gets every BLE fix for free (and vice versa).
 
 Sources:
-- mr-manuel/venus-os_dbus-serialbattery ``bms/jkbms_pb.py`` (request bytes,
+- mr-manuel/venus-os_dbus-serialbattery ``bms/jkbms_pb.py`` by KoljaWindeler (request bytes,
   frame type per command, offsets 150/158/173/174/182/190/198/199 which are
   the BLE 32s offsets +0, and the 120 ms inter-command gap)
 - txubelaxu/esphome-jk-bms (fork of syssi/esphome-jk-bms) ``jk_rs485_bms``
