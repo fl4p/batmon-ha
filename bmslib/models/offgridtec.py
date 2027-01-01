@@ -1,5 +1,7 @@
 """Decoder for the legacy Offgridtec OGT-12200 BLE protocol."""
 
+import binascii
+
 from bmslib.bms import BmsSample
 from bmslib.ble.bt import BtBms
 
@@ -84,11 +86,13 @@ class OffgridtecBt(BtBms):
                 break
 
             candidate = bytes(self._buffer[1:wire_len])
-            if not self._is_ascii_hex(candidate):
+            try:
+                # Strict hex conversion also validates the characters in C. Unlike
+                # bytes.fromhex(), unhexlify rejects embedded ASCII whitespace.
+                raw = binascii.unhexlify(candidate)
+            except binascii.Error:
                 del self._buffer[0]
                 continue
-
-            raw = bytes.fromhex(candidate.decode("ascii"))
             record = self._decode_record(raw)
             if record is None:
                 del self._buffer[0]
