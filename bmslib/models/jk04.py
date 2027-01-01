@@ -67,7 +67,7 @@ def _f32(buf, i: int) -> float:
 
 
 def _cell_voltages(frame) -> list:
-    return [_f32(frame, 6 + 4 * i) for i in range(CELL_SLOTS)]
+    return list(struct.unpack_from('<24f', frame, 6))
 
 
 def looks_like_jk04_status(frame) -> bool:
@@ -94,7 +94,7 @@ def decode_jk04_status(frame) -> dict:
     u32 = lambda i: int.from_bytes(frame[i:i + 4], 'little')
     return dict(
         cell_voltages=_cell_voltages(frame),
-        cell_resistances=[_f32(frame, 102 + 4 * i) for i in range(CELL_SLOTS)],
+        cell_resistances=list(struct.unpack_from('<24f', frame, 102)),
         average_cell_voltage=_f32(frame, 202),
         delta_cell_voltage=_f32(frame, 206),
         max_voltage_cell=frame[218] + 1,

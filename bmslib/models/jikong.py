@@ -17,6 +17,7 @@ fix connection abort:
 
 """
 import asyncio
+import logging
 import time
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -194,7 +195,8 @@ class JKBt(BtBms):
 
     def _notification_handler(self, _sender, data):
         data = bytes(data)
-        self.logger.debug("bms msg(%d) (buf%d): %s\n", len(data), len(self._buffer), to_hex_str(data))
+        if self.logger.isEnabledFor(logging.DEBUG):
+            self.logger.debug("bms msg(%d) (buf%d): %s\n", len(data), len(self._buffer), to_hex_str(data))
 
         # Supersedes the #373 IndexError guard: feed_frames only ever indexes a
         # complete FRAME_SIZE window, so a short buffer can no longer overrun.

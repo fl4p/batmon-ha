@@ -175,9 +175,10 @@ def balancing_cells_str(mask: int) -> str:
 def cell_stats(voltages_mv: list) -> dict:
     if len(voltages_mv) < 2:
         return {}
-    x = range(len(voltages_mv))
-    high_i = max(x, key=lambda i: voltages_mv[i])
-    low_i = min(x, key=lambda i: voltages_mv[i])
+    # Builtin scans avoid a Python key callback per cell; index keeps the first
+    # occurrence on ties, just like max/min over the original index range.
+    high_i = voltages_mv.index(max(voltages_mv))
+    low_i = voltages_mv.index(min(voltages_mv))
     min_mv = voltages_mv[low_i]
     max_mv = voltages_mv[high_i]
     return {
